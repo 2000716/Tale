@@ -1,7 +1,7 @@
 {
   "name": "Tale",
   "short_name": "Tale",
-  "description": "Norske podkaster og radio samlet på ett sted",
+  "description": "Norske podkaster og radio samlet på ett sted. Det er lytteren som er Tale.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
