@@ -1,4 +1,4 @@
-import { playSpecificEpisode, getAudioUrl } from './player.js';
+import { playSpecificEpisode, getAudioUrl, addToQueue } from './player.js';
 import { state } from './state.js';
 import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
@@ -77,7 +77,7 @@ export async function openDetailsPage(item) {
   const itemTitle = item.title || item.name || 'Uten tittel';
   const itemSub = item.sub || item.subtitle || item.author || item.publisher || item.host || '';
   let rawDesc = item.desc || item.description || item.summary || item.about || '';
-  
+
   if (rawDesc.includes('Hentet via Apple Podcast API')) {
     rawDesc = '';
   }
@@ -102,7 +102,7 @@ export async function openDetailsPage(item) {
 
   if (titleEl) titleEl.textContent = itemTitle;
   if (subEl) subEl.textContent = itemSub;
-  if (descEl) descEl.innerHTML = cleanHTML(rawDesc || 'Henter informasjon...');
+  if (descEl) descEl.textContent = cleanHTML(rawDesc || 'Henter informasjon...');
 
   if (coverContainer) {
     if (imageUrl) {
@@ -124,15 +124,17 @@ export async function openDetailsPage(item) {
   }
   renderRecommendations(item);
 
-  // 2. Hent data fra Apple Lookup API i bakgrunnen
+  // 2. Hent podkast-data fra cache, Apple Lookup API eller RSS-feed
   if ((rssUrl || item.itunesId || contentType === 'podcast') && contentType !== 'radio') {
     const cachedFeed = rssUrl ? getCachedPodcastFeed(rssUrl) : null;
-    if (cachedFeed) {
+    if (cachedFeed && Array.isArray(cachedFeed.items) && cachedFeed.items.length > 0) {
       applyPodcastFeed(cachedFeed, item, imageUrl);
+      setupContentTypeUI(item, contentType);
+      return;
     }
 
     setupContentTypeUI(item, contentType);
-    if (!cachedFeed && episodeList) {
+    if (episodeList) {
       episodeList.innerHTML = `<div class="loading-episodes">Henter episoder...</div>`;
       if (badgeEpisodes) badgeEpisodes.textContent = 'Henter...';
     }
@@ -209,7 +211,7 @@ export async function openDetailsPage(item) {
 }
 
 /**
- * Henter podkast-info og episoder lynraskt fra Apple Lookup API
+ * Henter podkast-info og episoder fra Apple Lookup API
  */
 async function fetchApplePodcastData(item) {
   try {
@@ -274,7 +276,7 @@ function applyPodcastFeed(data, item, imageUrl) {
   const rssFeedDescription = data.feed?.description || data.feed?.summary || '';
   if (descEl) {
     if (rssFeedDescription) {
-      descEl.innerHTML = cleanHTML(rssFeedDescription);
+      descEl.textContent = cleanHTML(rssFeedDescription);
     } else if (descEl.textContent === 'Henter informasjon...') {
       descEl.textContent = 'Ingen beskrivelse tilgjengelig.';
     }
@@ -405,7 +407,9 @@ function setupContentTypeUI(item, type) {
           title: item.title || item.name,
           sub: item.sub || item.author || 'Direkte Radio',
           audioUrl: audioUrl,
-          cover: item.cover || item.coverUrl || item.image || ''
+          cover: item.cover || item.coverUrl || item.image || '',
+          isRadio: true,
+          type: 'radio'
         }, 0);
       };
     }
@@ -422,7 +426,8 @@ function setupContentTypeUI(item, type) {
           title: first.title || item.title,
           sub: item.sub || item.author || '',
           audioUrl: first.audioUrl || audioUrl,
-          cover: first.cover || item.cover || item.coverUrl
+          cover: first.cover || item.cover || item.coverUrl,
+          type: 'audiobook'
         }, 0);
       };
     }
@@ -456,7 +461,8 @@ function setupContentTypeUI(item, type) {
           title: target.title || item.title,
           sub: item.sub || item.author || '',
           audioUrl: target.audioUrl || audioUrl,
-          cover: target.cover || item.cover || item.coverUrl
+          cover: target.cover || item.cover || item.coverUrl,
+          type: 'podcast'
         }, 0);
       };
     }
@@ -505,8 +511,8 @@ function renderEpisodesOrChapters(items, unitName) {
     return `
       <div class="episode-item${isNew ? ' is-new' : ''}" data-index="${index}">
         <div class="episode-thumb">
-          ${epCover 
-            ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">` 
+          ${epCover
+            ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
             : '<i class="fa-solid fa-podcast"></i>'}
         </div>
         <div class="episode-info">
@@ -517,12 +523,34 @@ function renderEpisodesOrChapters(items, unitName) {
             ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
           </div>
         </div>
-        <button class="btn-play-sm" data-audio="${escapeAttr(ep.audioUrl || ep.url || '')}" data-title="${escapeAttr(ep.title || '')}" aria-label="Spill av">
+        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="Legg til i kø" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø">
+          <i class="fa-solid fa-plus"></i>
+        </button>
+        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(ep.audioUrl || ep.url || '')}" data-title="${escapeAttr(ep.title || '')}" aria-label="Spill av ${escapeAttr(episodeTitle)}">
           <i class="fa-solid fa-play"></i>
         </button>
       </div>
     `;
   }).join('');
+
+  episodeList.querySelectorAll('.btn-queue-sm').forEach((queueBtn) => {
+    queueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(queueBtn.getAttribute('data-queue-index'));
+      const selected = displayedItems[idx];
+      if (!selected) return;
+
+      const added = addToQueue({
+        title: selected.title || currentItem.title,
+        sub: currentItem.sub || currentItem.author || '',
+        audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
+        cover: selected.cover || fallbackCover,
+        type: currentItem?.type || 'podcast'
+      });
+
+      showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
+    });
+  });
 
   const episodeRows = episodeList.querySelectorAll('.episode-item');
   episodeRows.forEach((row) => {
@@ -535,7 +563,8 @@ function renderEpisodesOrChapters(items, unitName) {
           title: selected.title || currentItem.title,
           sub: currentItem.sub || currentItem.author || '',
           audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
-          cover: selected.cover || fallbackCover
+          cover: selected.cover || fallbackCover,
+          type: currentItem?.type || 'podcast'
         }, 0);
       }
     });
@@ -688,9 +717,8 @@ if (readMoreBtn && descEl) {
 
 function cleanHTML(str) {
   if (!str) return '';
-  const temp = document.createElement('div');
-  temp.innerHTML = str;
-  return temp.textContent || temp.innerText || '';
+  const parsed = new DOMParser().parseFromString(String(str), 'text/html');
+  return parsed.body.textContent || '';
 }
 
 function escapeHtml(value) {
