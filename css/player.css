@@ -2,6 +2,10 @@
   --bottom-nav-height: calc(72px + env(safe-area-inset-bottom));
 }
 
+body.nav-compact {
+  --bottom-nav-height: calc(54px + env(safe-area-inset-bottom));
+}
+
 /* ==========================================
    MINI-SPILLER (Låst og sentrert i bunn)
    ========================================== */
@@ -11,9 +15,9 @@
   left: 0;
   right: 0;
   margin: 0 auto;
-  
+
   transform: translateY(0px);
-  
+
   width: calc(100% - 24px);
   max-width: 456px;
   height: 62px;
@@ -29,7 +33,7 @@
   z-index: 1100;
   box-sizing: border-box;
 
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), 
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
               opacity 0.3s ease,
               bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1),
               visibility 0.35s;
@@ -128,7 +132,7 @@ body:has(#details-page.active) .player {
 }
 
 /* ==========================================
-   STORSPILLER / FULLSKJERM (Korrigert)
+   STORSPILLER / FULLSKJERM
    ========================================== */
 #fullscreen-player {
   position: fixed;
@@ -137,20 +141,18 @@ body:has(#details-page.active) .player {
   right: 0;
   margin: 0 auto;
 
-  /* FIKS 1: Start alltid på 100% nede (rett utenfor skjermen) */
   transform: translateY(100%);
 
   width: 100%;
   max-width: 480px;
   height: 100vh;
   height: 100dvh;
-  
+
   background-color: var(--bg-dark, #0b112c);
   color: var(--text-light, #ffffff);
   z-index: 2000;
-  
+
   overflow: hidden;
-  touch-action: none;
   user-select: none;
 
   padding-top: calc(0.8rem + env(safe-area-inset-top));
@@ -167,20 +169,16 @@ body:has(#details-page.active) .player {
   pointer-events: none;
   visibility: hidden;
 
-  /* FIKS 2: Animer transform og opacity mykt */
-  transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), 
+  transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1),
               opacity 0.25s ease,
               visibility 0.35s;
 }
 
-/* FIKS 3: Når spilleren dras manuelt med fingeren, slår vi av transition 
-   slik at den følger fingeren umiddelbart uten forsinkelse */
 #fullscreen-player.is-dragging {
   transition: none !important;
 }
 
 #fullscreen-player.active {
-  /* Når aktiv, flytt fra 0px og nedover etter hvor mye brukeren drar */
   transform: translateY(var(--y-offset, 0px));
   opacity: 1;
   pointer-events: auto;
@@ -196,6 +194,7 @@ body:has(#details-page.active) .player {
   margin-bottom: 1.2rem;
   cursor: grab;
   flex-shrink: 0;
+  touch-action: none;
 }
 
 .player-full-content {
@@ -206,6 +205,13 @@ body:has(#details-page.active) .player {
   flex: 1;
   width: 100%;
   text-align: center;
+  overflow-y: auto;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+
+.player-full-content::-webkit-scrollbar {
+  display: none;
 }
 
 #full-cover-container {
@@ -256,6 +262,29 @@ body:has(#details-page.active) .player {
   cursor: pointer;
 }
 
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(174, 194, 247, 0.14);
+  border: 1px solid rgba(174, 194, 247, 0.35);
+  color: #AEC2F7;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.live-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #ef4444;
+}
+
 .full-controls {
   display: flex;
   align-items: center;
@@ -263,19 +292,19 @@ body:has(#details-page.active) .player {
 }
 
 /* ==========================================
-   SKIPP-KNAPPER (Oppdatert: Ingen ramme & større)
+   SKIPP-KNAPPER (Ingen ramme & større)
    ========================================== */
 button.skip-btn,
 .skip-btn {
   background: transparent !important;
-  border: none !important;        /* Tvinger bort rammen */
+  border: none !important;
   outline: none !important;
   box-shadow: none !important;
   color: #AEC2F7;
   padding: 0.8rem 1.4rem;
   border-radius: 24px;
   cursor: pointer;
-  font-size: 1.25rem !important;  /* Betydelig større tekst */
+  font-size: 1.25rem !important;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -288,7 +317,7 @@ button.skip-btn,
 .skip-btn svg,
 .skip-btn img {
   color: #AEC2F7;
-  font-size: 1.6rem !important;  /* Betydelig større ikoner */
+  font-size: 1.6rem !important;
   width: 1.6rem;
   height: 1.6rem;
 }
@@ -401,6 +430,61 @@ body:has(#fullscreen-player.active) .player {
 }
 
 /* ==========================================
+   KØ-LISTE ("LEGG TIL I KØ / SPILL NESTE")
+   ========================================== */
+.queue-section {
+  width: 100%;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-right: 2px;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.queue-item:hover,
+.queue-item:active {
+  background: rgba(174, 194, 247, 0.12);
+}
+
+.queue-item.is-current {
+  border-color: rgba(174, 194, 247, 0.45);
+  background: rgba(174, 194, 247, 0.12);
+}
+
+.queue-item-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item-sub {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================
    MODAL OG HJUL FOR SLEEP TIMER
    ========================================== */
 .sleep-modal {
@@ -414,8 +498,8 @@ body:has(#fullscreen-player.active) .player {
   justify-content: center;
 }
 
-.sleep-modal.active { 
-  display: flex; 
+.sleep-modal.active {
+  display: flex;
 }
 
 .sleep-modal-content {
@@ -472,8 +556,8 @@ body:has(#fullscreen-player.active) .player {
   scrollbar-width: none;
 }
 
-.wheel-scroll::-webkit-scrollbar { 
-  display: none; 
+.wheel-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .wheel-item {
@@ -522,8 +606,8 @@ body:has(#fullscreen-player.active) .player {
   align-items: flex-end;
 }
 
-.sheet-overlay.active { 
-  display: flex; 
+.sheet-overlay.active {
+  display: flex;
 }
 
 .bottom-sheet {
