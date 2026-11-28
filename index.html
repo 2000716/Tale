@@ -5,22 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070b1e" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tale" />
   
   <title>Tale</title>
-  <meta name="description" content="Lytt til taler, undervisning og podkaster på Tale." />
+  <meta name="description" content="Hør norske podkaster, NRK- og lokalradio." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://2000716.github.io/Tale/index.html" />
 
-  <link rel="manifest" href="manifest.json">
+  <!-- Deling på SMS, Messenger, Facebook og sosiale medier -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Tale" />
+  <meta property="og:title" content="Tale – Norske podkaster og radio" />
+  <meta property="og:description" content="Norske podkaster og radio samlet på ett sted." />
+  <meta property="og:url" content="https://talenorge.no/" />
+  <meta property="og:image" content="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" />
+
+  <!-- Hjelper Google med å knytte merkevaren Tale til deres side -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Tale",
+    "alternateName": ["Tale Norge", "Tale Podkast"],
+    "url": "https://talenorge.no/",
+    "applicationCategory": "EntertainmentApplication",
+    "operatingSystem": "Web, iOS, Android"
+  }
+  </script>
+
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" />
+  <link rel="apple-touch-icon" href="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/details.css" />
-  <link rel="stylesheet" href="css/navigation.css">
-  <link rel="stylesheet" href="css/main-content.css">
-  <link rel="stylesheet" href="css/overlays.css">
+  <link rel="stylesheet" href="css/navigation.css" />
+  <link rel="stylesheet" href="css/main-content.css" />
+  <link rel="stylesheet" href="css/overlays.css" />
   <link rel="stylesheet" href="css/player.css" />
   <link rel="stylesheet" href="css/radio.css" />
 </head>
