@@ -337,7 +337,7 @@
       </div>
     </div>
     
-    <div id="fullscreen-player" class="modal">
+<div id="fullscreen-player" class="modal">
       <div class="drag-handle"></div>
       <div class="player-full-content">
         <div id="full-cover-container"></div>
@@ -346,14 +346,20 @@
 
         <div class="progress-container">
           <span id="current-time">0:00</span>
-          <input type="range" id="progress-bar" value="0" min="0" max="100">
+          <input type="range" id="progress-bar" value="0" min="0" max="100" aria-label="Fremdrift">
           <span id="total-time">0:00</span>
         </div>
 
         <div class="full-controls">
-          <button id="skip-back-btn" class="skip-btn" title="-15 sekunder"><i class="fa-solid fa-rotate-left"></i> 15s</button>
-          <button id="full-play-btn" class="main-play-btn"><i class="fa-solid fa-play"></i></button>
-          <button id="skip-forward-btn" class="skip-btn" title="+15 sekunder">15s <i class="fa-solid fa-rotate-right"></i></button>
+          <button id="skip-back-btn" class="skip-btn" title="-15 sekunder" aria-label="Spol 15 sekunder tilbake">
+            <i class="fa-solid fa-rotate-left"></i> 15s
+          </button>
+          <button id="full-play-btn" class="main-play-btn" aria-label="Spill eller pause">
+            <i class="fa-solid fa-play"></i>
+          </button>
+          <button id="skip-forward-btn" class="skip-btn" title="+15 sekunder" aria-label="Spol 15 sekunder frem">
+            15s <i class="fa-solid fa-rotate-right"></i>
+          </button>
         </div>
 
         <div class="extra-controls">
@@ -366,7 +372,7 @@
             <span id="sleep-label">Av</span>
           </button>
 
-          <button id="more-options-btn" class="extra-btn" title="Mer informasjon">
+          <button id="more-options-btn" class="extra-btn" title="Mer informasjon og kø">
             <i class="fa-solid fa-ellipsis"></i>
           </button>
         </div>
@@ -377,7 +383,7 @@
       <div class="sleep-modal-content">
         <div class="sleep-modal-header">
           <span>Velg søvntimer</span>
-          <button id="close-sleep-modal" class="close-modal-btn">&times;</button>
+          <button id="close-sleep-modal" class="close-modal-btn" aria-label="Lukk">&times;</button>
         </div>
         <div class="wheel-container">
           <div class="wheel-highlight"></div>
@@ -406,13 +412,18 @@
         <div class="sheet-body">
           <button id="opt-about-btn" class="sheet-option">
             <i class="fa-solid fa-circle-info"></i>
-            <span>Om denne boken / sporet</span>
+            <span>Om denne podkasten / sporet</span>
           </button>
           <button id="opt-share-btn" class="sheet-option">
             <i class="fa-solid fa-share-nodes"></i>
             <span>Del dette sporet</span>
           </button>
+          <button id="opt-play-next-btn" class="sheet-option" style="display: none;">
+            <i class="fa-solid fa-forward-step"></i>
+            <span>Spill neste i køen</span>
+          </button>
         </div>
+        <div id="player-queue-section" class="queue-section" style="display: none;"></div>
       </div>
     </div>
 
@@ -425,7 +436,9 @@
         </div>
       </div>
       <div class="player-controls">
-        <button id="mini-play-btn" class="icon-play-btn"><i class="fa-solid fa-play"></i></button>
+        <button id="mini-play-btn" class="icon-play-btn" aria-label="Spill eller pause">
+          <i class="fa-solid fa-play"></i>
+        </button>
       </div>
     </div>
 
