@@ -120,6 +120,60 @@ export function playNextInQueue() {
   return true;
 }
 
+function renderQueueInSheet() {
+  const queueContainer = document.getElementById("player-queue-section");
+  const playNextBtn = document.getElementById("opt-play-next-btn");
+  const queue = Array.isArray(state.queue) ? state.queue : [];
+
+  if (playNextBtn) {
+    playNextBtn.style.display = queue.length > 0 ? "flex" : "none";
+  }
+
+  if (!queueContainer) return;
+  queueContainer.replaceChildren();
+
+  if (queue.length === 0) {
+    queueContainer.style.display = "none";
+    return;
+  }
+
+  queueContainer.style.display = "flex";
+
+  queue.forEach((item, index) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "queue-item";
+
+    const textWrap = document.createElement("div");
+    textWrap.style.minWidth = "0";
+    textWrap.style.flex = "1";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "queue-item-title";
+    titleEl.textContent = `${index + 1}. ${item.title}`;
+
+    const subEl = document.createElement("div");
+    subEl.className = "queue-item-sub";
+    subEl.textContent = item.sub || "I kø";
+
+    textWrap.append(titleEl, subEl);
+
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-play";
+    icon.style.color = "#AEC2F7";
+    icon.style.fontSize = "0.85rem";
+
+    row.append(textWrap, icon);
+    row.onclick = () => {
+      state.queue.splice(index, 1);
+      document.getElementById("info-sheet-overlay")?.classList.remove("active");
+      playSpecificEpisode(item, 0);
+    };
+
+    queueContainer.appendChild(row);
+  });
+}
+
 function updateContentPlayButtons() {
   const selected = state.selectedItem;
   const currentSource = globalAudio.currentSrc || globalAudio.src;
@@ -163,9 +217,10 @@ export function setupExtraPlayerControls() {
   const infoSheetOverlay = document.getElementById("info-sheet-overlay");
   const optAboutBtn = document.getElementById("opt-about-btn");
   const optShareBtn = document.getElementById("opt-share-btn");
+  const optPlayNextBtn = document.getElementById("opt-play-next-btn");
 
-  const rewindBtn = document.getElementById("rewind-15-btn");
-  const forwardBtn = document.getElementById("forward-15-btn");
+  const rewindBtn = document.getElementById("skip-back-btn") || document.getElementById("rewind-15-btn");
+  const forwardBtn = document.getElementById("skip-forward-btn") || document.getElementById("forward-15-btn");
   if (rewindBtn) rewindBtn.onclick = () => skipTime(-15);
   if (forwardBtn) forwardBtn.onclick = () => skipTime(15);
 
@@ -217,6 +272,7 @@ export function setupExtraPlayerControls() {
       if (titleElem && state.selectedItem?.title) {
         titleElem.textContent = state.selectedItem.title;
       }
+      renderQueueInSheet();
       infoSheetOverlay.classList.add("active");
     };
 
@@ -237,6 +293,13 @@ export function setupExtraPlayerControls() {
     optShareBtn.onclick = () => {
       if (infoSheetOverlay) infoSheetOverlay.classList.remove("active");
       shareContent(state.selectedItem);
+    };
+  }
+
+  if (optPlayNextBtn) {
+    optPlayNextBtn.onclick = () => {
+      if (infoSheetOverlay) infoSheetOverlay.classList.remove("active");
+      playNextInQueue();
     };
   }
 }
