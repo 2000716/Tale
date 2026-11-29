@@ -3,17 +3,17 @@
    ========================================== */
 
 :root {
-  --tale-pill-bg: rgba(15, 23, 42, 0.9);
+  --tale-pill-bg: rgba(15, 23, 42, 0.88);
   --tale-pill-border: rgba(255, 255, 255, 0.14);
   --tale-pill-accent: #aec2f7;
   --tale-pill-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Ytre flytende dokk */
+/* Ytre flytende pille-kontainer (starter litt høyere, går ned ved scroll) */
 .tale-pill-dock,
 #tale-pill-dock {
   position: fixed;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%) translateY(0);
   width: min(86vw, 370px);
@@ -37,8 +37,8 @@
 }
 
 /* Mini-spiller liggende over pillemenyen */
-.tale-pill-dock .player,
-.tale-pill-dock #audio-player-bar {
+.player,
+#audio-player-bar {
   position: relative;
   bottom: auto;
   left: auto;
@@ -48,8 +48,8 @@
   width: 100%;
   min-height: 48px;
   background-color: var(--bar-bg, var(--tale-pill-bg));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   color: var(--text-light, #ffffff);
   display: flex;
   align-items: center;
@@ -64,8 +64,8 @@
   transition: all 0.32s var(--tale-pill-ease);
 }
 
-.tale-pill-dock .player.hidden,
-.tale-pill-dock #audio-player-bar.hidden {
+.player.hidden,
+#audio-player-bar.hidden {
   display: none;
 }
 
@@ -120,9 +120,7 @@
   color: var(--text-muted, #94a3b8);
 }
 
-/* Kompakt pille-navigasjon (3 valg) */
-.tale-pill-dock .bottom-bar,
-.tale-pill-dock #bottom-nav,
+/* Mindre pille-navigasjon (3 valg) */
 #bottom-nav,
 .tale-pill-nav {
   position: relative;
@@ -135,8 +133,8 @@
   min-height: 42px;
   padding: 4px;
   background-color: var(--bar-bg, var(--tale-pill-bg));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-radius: 9999px;
   border: 1px solid var(--bar-border, var(--tale-pill-border));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
@@ -161,14 +159,14 @@
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 34px;
-  padding: 4px 8px;
+  padding: 4px 6px;
   border: none;
   border-radius: 9999px;
   background: transparent;
   color: var(--text-muted, rgba(255, 255, 255, 0.72));
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -207,14 +205,13 @@
   gap: 0;
   padding: 4px 6px;
   background-color: var(--bar-bg, var(--tale-pill-bg));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-radius: 9999px;
   border: 1px solid var(--bar-border, var(--tale-pill-border));
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52);
 }
 
-.tale-pill-dock.is-merged .bottom-bar,
 .tale-pill-dock.is-merged #bottom-nav,
 .tale-pill-dock.is-merged .tale-pill-nav,
 .tale-pill-dock.is-merged .player,
@@ -230,7 +227,6 @@
   width: auto;
 }
 
-.tale-pill-dock.is-merged .bottom-bar,
 .tale-pill-dock.is-merged #bottom-nav,
 .tale-pill-dock.is-merged .tale-pill-nav {
   display: flex;
