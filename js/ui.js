@@ -7,6 +7,18 @@ function hasLoadedAudio() {
   return Boolean(hasSrc && isVisibleBar);
 }
 
+function getCurrentScrollTop() {
+  const activePage = document.querySelector(".page.active");
+  const pageScroll = activePage ? activePage.scrollTop : 0;
+  const docScroll = Math.max(
+    window.scrollY || 0,
+    window.pageYOffset || 0,
+    document.documentElement?.scrollTop || 0,
+    document.body?.scrollTop || 0
+  );
+  return Math.max(pageScroll, docScroll);
+}
+
 export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
   const pillDock = document.getElementById("tale-pill-dock");
@@ -104,46 +116,57 @@ export function initFloatingPillDock({ onOpenPlayer, onTogglePlay } = {}) {
   if (!dock || dock.dataset.pillInitialized) return;
   dock.dataset.pillInitialized = "true";
 
-  // Sporer om brukeren manuelt har trykket på den aktive kategorien for å folde ut menyen midlertidig
   let manuallyExpanded = false;
-  let lastScrollY = window.scrollY;
+  let lastScrollTop = getCurrentScrollTop();
+  let morphTimer = null;
+
+  const setMergedState = (shouldMerge) => {
+    const currentlyMerged = dock.classList.contains("is-merged");
+    if (currentlyMerged === shouldMerge) return;
+
+    dock.classList.toggle("is-merged", shouldMerge);
+    dock.classList.add("is-morphing");
+    if (morphTimer) clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => {
+      dock.classList.remove("is-morphing");
+    }, 260);
+  };
 
   const expandDock = () => {
     manuallyExpanded = true;
-    dock.classList.remove("is-merged");
+    setMergedState(false);
   };
 
   const syncScrollState = () => {
-    const currentY = window.scrollY;
+    const currentTop = getCurrentScrollTop();
 
-    // Gå helt tilbake til normal når brukeren er helt på toppen
-    if (currentY <= 4) {
+    if (currentTop <= 2) {
       manuallyExpanded = false;
-      dock.classList.remove("is-merged");
-      lastScrollY = currentY;
+      setMergedState(false);
+      lastScrollTop = currentTop;
       return;
     }
 
-    // Hvis brukeren fortsetter å scrolle nedover etter å ha foldet ut, slå sammen igjen
-    if (currentY > lastScrollY + 8) {
+    if (currentTop > lastScrollTop + 6) {
       manuallyExpanded = false;
     }
 
-    if (!manuallyExpanded && currentY > 12 && hasLoadedAudio()) {
-      dock.classList.add("is-merged");
+    if (!manuallyExpanded && currentTop > 10 && hasLoadedAudio()) {
+      setMergedState(true);
     } else if (!hasLoadedAudio()) {
-      dock.classList.remove("is-merged");
+      setMergedState(false);
     }
 
-    lastScrollY = currentY;
+    lastScrollTop = currentTop;
   };
 
   window.addEventListener("scroll", syncScrollState, { passive: true });
+  document.addEventListener("scroll", syncScrollState, { passive: true, capture: true });
 
   if (miniBar) {
     const observer = new MutationObserver(() => {
-      if (window.scrollY <= 4 || !hasLoadedAudio()) {
-        dock.classList.remove("is-merged");
+      if (getCurrentScrollTop() <= 2 || !hasLoadedAudio()) {
+        setMergedState(false);
       }
     });
     observer.observe(miniBar, { attributes: true, attributeFilter: ["class"] });
@@ -162,7 +185,7 @@ export function initFloatingPillDock({ onOpenPlayer, onTogglePlay } = {}) {
 
       if (targetPage) {
         manuallyExpanded = false;
-        dock.classList.remove("is-merged");
+        setMergedState(false);
         switchPage(targetPage);
       }
     });
