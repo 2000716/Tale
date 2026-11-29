@@ -1,17 +1,12 @@
 /* ==========================================
-   APPLE LIQUID GLASS – PILLEMENY & MINISPILLER
+   BUNNMENY & MINISPILLER (KOMPAKT PILLE)
    ========================================== */
 
 :root {
-  --lg-surface: rgba(20, 28, 48, 0.56);
-  --lg-surface-hover: rgba(255, 255, 255, 0.12);
-  --lg-active-pill: rgba(174, 194, 247, 0.24);
-  --lg-border: rgba(255, 255, 255, 0.22);
-  --lg-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  --lg-shadow: 0 14px 36px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.22);
-  --lg-accent: #aec2f7;
-  --lg-spring: cubic-bezier(0.34, 1.46, 0.64, 1);
-  --lg-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --tale-pill-bg: rgba(15, 23, 42, 0.9);
+  --tale-pill-border: rgba(255, 255, 255, 0.14);
+  --tale-pill-accent: #aec2f7;
+  --tale-pill-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Ytre flytende dokk */
@@ -20,21 +15,19 @@
   position: fixed;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   left: 50%;
-  transform: translateX(-50%) translateY(0) scale(1);
-  width: min(86vw, 368px);
+  transform: translateX(-50%) translateY(0);
+  width: min(86vw, 370px);
   display: flex;
   flex-direction: column;
   gap: 8px;
   z-index: 1050;
   box-sizing: border-box;
   transition:
-    bottom 0.42s var(--lg-spring),
-    width 0.42s var(--lg-spring),
-    gap 0.35s var(--lg-smooth),
-    padding 0.35s var(--lg-smooth),
-    transform 0.44s var(--lg-spring),
-    border-radius 0.4s var(--lg-smooth),
-    background-color 0.3s var(--lg-smooth),
+    bottom 0.32s var(--tale-pill-ease),
+    width 0.32s var(--tale-pill-ease),
+    gap 0.32s var(--tale-pill-ease),
+    padding 0.32s var(--tale-pill-ease),
+    transform 0.32s var(--tale-pill-ease),
     opacity 0.25s ease;
 }
 
@@ -43,12 +36,7 @@
   display: none;
 }
 
-/* Kortvarig "liquid press/stretch" under selve overgangen */
-.tale-pill-dock.is-morphing {
-  transform: translateX(-50%) scaleX(0.97) scaleY(1.03);
-}
-
-/* Liquid Glass minispiller (ligger over pillemenyen) */
+/* Mini-spiller liggende over pillemenyen */
 .tale-pill-dock .player,
 .tale-pill-dock #audio-player-bar {
   position: relative;
@@ -59,20 +47,21 @@
   transform: none;
   width: 100%;
   min-height: 48px;
-  background: var(--lg-surface);
-  backdrop-filter: blur(26px) saturate(185%) brightness(1.08);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.08);
-  color: #ffffff;
+  background-color: var(--bar-bg, var(--tale-pill-bg));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: var(--text-light, #ffffff);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.65rem;
   padding: 5px 8px 5px 6px;
   border-radius: 9999px;
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-highlight), var(--lg-shadow);
+  border: 1px solid var(--bar-border, var(--tale-pill-border));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
   box-sizing: border-box;
-  transition: all 0.4s var(--lg-spring);
+  opacity: 1;
+  transition: all 0.32s var(--tale-pill-ease);
 }
 
 .tale-pill-dock .player.hidden,
@@ -80,9 +69,62 @@
   display: none;
 }
 
-/* Kompakt Liquid Glass pillemeny */
+.player-left,
+.tale-mini-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#mini-cover-container {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#mini-cover-container img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.player-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.player-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffffff;
+}
+
+.player-sub {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted, #94a3b8);
+}
+
+/* Kompakt pille-navigasjon (3 valg) */
 .tale-pill-dock .bottom-bar,
-.tale-pill-dock #bottom-nav {
+.tale-pill-dock #bottom-nav,
+#bottom-nav,
+.tale-pill-nav {
   position: relative;
   bottom: auto;
   left: auto;
@@ -92,55 +134,54 @@
   width: 100%;
   min-height: 42px;
   padding: 4px;
-  background: var(--lg-surface);
-  backdrop-filter: blur(26px) saturate(185%) brightness(1.08);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.08);
+  background-color: var(--bar-bg, var(--tale-pill-bg));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-radius: 9999px;
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-highlight), var(--lg-shadow);
+  border: 1px solid var(--bar-border, var(--tale-pill-border));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   align-items: center;
   gap: 2px;
   box-sizing: border-box;
-  transition: all 0.4s var(--lg-spring);
+  transition: all 0.32s var(--tale-pill-ease);
 }
 
-.tale-pill-dock .nav-btn {
-  position: relative;
+#bottom-nav.is-hidden,
+#bottom-nav.hidden,
+.tale-pill-nav.is-hidden,
+.tale-pill-nav.hidden {
+  display: none;
+}
+
+.nav-btn,
+.tale-nav-btn {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   min-height: 34px;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border: none;
   border-radius: 9999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.76);
-  font-size: 0.68rem;
+  color: var(--text-muted, rgba(255, 255, 255, 0.72));
+  font-size: 0.7rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    transform 0.32s var(--lg-spring),
-    background-color 0.25s var(--lg-smooth),
-    color 0.25s var(--lg-smooth),
-    padding 0.32s var(--lg-spring);
+    background-color 0.26s var(--tale-pill-ease),
+    color 0.26s var(--tale-pill-ease),
+    padding 0.26s var(--tale-pill-ease);
 }
 
-.tale-pill-dock .nav-btn:active {
-  transform: scale(0.92);
-}
-
-.tale-pill-dock .nav-btn:hover:not(.active) {
-  background: var(--lg-surface-hover);
-}
-
-.tale-pill-dock .nav-btn i,
-.tale-pill-dock .nav-btn .nav-icon-png,
-.tale-pill-dock .nav-btn .nav-icon-fa {
+.nav-btn i,
+.tale-nav-btn i,
+.nav-btn .nav-icon-png,
+.tale-nav-btn .nav-icon-png {
   width: 14px;
   height: 14px;
   font-size: 0.85rem;
@@ -148,38 +189,34 @@
   flex-shrink: 0;
 }
 
-.tale-pill-dock .nav-btn.active {
-  background: var(--lg-active-pill);
-  color: var(--lg-accent);
+.nav-btn.active,
+.tale-nav-btn.active {
+  background: rgba(174, 194, 247, 0.2);
+  color: var(--tale-pill-accent);
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-/* ==========================================
-   BEVEGELSE NED + SAMMENSLÅTT LIQUID GLASS PILLE
-   ========================================== */
+/* Sammenslått tilstand (.is-merged) ved bevegelse/scroll:
+   Går ned, aktiv kategori til venstre, spilleren tar resten */
 .tale-pill-dock.is-merged {
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(2px);
-  width: min(92vw, 436px);
+  transform: translateX(-50%) translateY(4px);
+  width: min(92vw, 430px);
   flex-direction: row;
   align-items: center;
   gap: 0;
   padding: 4px 6px;
-  background: var(--lg-surface);
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.1);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.1);
+  background-color: var(--bar-bg, var(--tale-pill-bg));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-radius: 9999px;
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-highlight), 0 16px 40px rgba(0, 0, 0, 0.48);
-}
-
-.tale-pill-dock.is-merged.is-morphing {
-  transform: translateX(-50%) translateY(2px) scaleX(0.97) scaleY(1.03);
+  border: 1px solid var(--bar-border, var(--tale-pill-border));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52);
 }
 
 .tale-pill-dock.is-merged .bottom-bar,
 .tale-pill-dock.is-merged #bottom-nav,
+.tale-pill-dock.is-merged .tale-pill-nav,
 .tale-pill-dock.is-merged .player,
 .tale-pill-dock.is-merged #audio-player-bar {
   background: transparent;
@@ -193,40 +230,37 @@
   width: auto;
 }
 
-/* Aktiv kategori til venstre */
 .tale-pill-dock.is-merged .bottom-bar,
-.tale-pill-dock.is-merged #bottom-nav {
+.tale-pill-dock.is-merged #bottom-nav,
+.tale-pill-dock.is-merged .tale-pill-nav {
   display: flex;
   flex-shrink: 0;
   margin-right: 8px;
 }
 
-.tale-pill-dock.is-merged .nav-btn:not(.active) {
+.tale-pill-dock.is-merged .nav-btn:not(.active),
+.tale-pill-dock.is-merged .tale-nav-btn:not(.active) {
   display: none;
 }
 
-.tale-pill-dock.is-merged .nav-btn.active {
-  display: inline-flex;
+.tale-pill-dock.is-merged .nav-btn.active,
+.tale-pill-dock.is-merged .tale-nav-btn.active {
   flex-direction: row;
-  align-items: center;
   gap: 5px;
   min-height: 34px;
-  padding: 5px 12px;
+  padding: 5px 11px;
   font-size: 0.74rem;
-  background: var(--lg-active-pill);
-  color: var(--lg-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: rgba(174, 194, 247, 0.22);
   cursor: pointer;
 }
 
-/* Spilleren tar resten av plassen */
 .tale-pill-dock.is-merged .player,
 .tale-pill-dock.is-merged #audio-player-bar {
   flex: 1;
   min-width: 0;
   gap: 8px;
   padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .tale-pill-dock.is-merged .player-sub {
@@ -238,17 +272,10 @@
   height: 32px;
 }
 
-body:has(#fullscreen-player.active) .tale-pill-dock {
-  transform: translateX(-50%) translateY(120px);
+/* Skjul pille-dokk og minispiller når fullskjermspilleren er åpen */
+body:has(#fullscreen-player.active) .tale-pill-dock,
+body:has(#fullscreen-player.active) .player {
+  transform: translateX(-50%) translateY(100px);
   opacity: 0;
   pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tale-pill-dock,
-  .tale-pill-dock .player,
-  .tale-pill-dock .bottom-bar,
-  .tale-pill-dock .nav-btn {
-    transition: none;
-  }
 }
