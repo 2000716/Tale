@@ -1,7 +1,15 @@
-import { state } from "./state.js";
+import { state, globalAudio } from "./state.js";
+
+function hasLoadedAudio() {
+  const miniBar = document.getElementById("audio-player-bar");
+  const hasSrc = Boolean(globalAudio?.src || globalAudio?.currentSrc || state.selectedItem?.audioUrl);
+  const isVisibleBar = miniBar && !miniBar.classList.contains("hidden");
+  return Boolean(hasSrc && isVisibleBar);
+}
 
 export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
+  const pillDock = document.getElementById("tale-pill-dock");
   const bottomNav = document.getElementById("bottom-nav") || document.querySelector(".bottom-bar");
   const detailsPage = document.getElementById("details-page");
   const fullPlayer = document.getElementById("fullscreen-player");
@@ -11,6 +19,13 @@ export function updateBottomNavVisibility() {
   const isOverlayActive = isDetailsActive || isFullPlayerActive;
 
   if (topBar) topBar.style.display = isOverlayActive ? "none" : "flex";
+
+  if (pillDock) {
+    pillDock.classList.toggle("is-hidden", isOverlayActive);
+    pillDock.setAttribute("aria-hidden", String(isOverlayActive));
+    pillDock.inert = isOverlayActive;
+  }
+
   if (bottomNav) {
     bottomNav.classList.toggle("is-hidden", isOverlayActive);
     bottomNav.setAttribute("aria-hidden", String(isOverlayActive));
@@ -56,8 +71,15 @@ function activatePage(pageId) {
   const safePageId = targetPage?.classList.contains("page") ? pageId : "home";
 
   document.querySelectorAll(".page").forEach(page => page.classList.toggle("active", page.id === safePageId));
-  document.querySelectorAll(".nav-btn").forEach(button => {
-    button.classList.toggle("active", button.dataset.target === safePageId);
+  document.querySelectorAll(".nav-btn, .tale-nav-btn").forEach(button => {
+    const target = button.dataset.page || button.dataset.target;
+    const isMatch = target === safePageId;
+    button.classList.toggle("active", isMatch);
+    if (isMatch) {
+      button.setAttribute("aria-current", "page");
+    } else {
+      button.removeAttribute("aria-current");
+    }
   });
   localStorage.setItem("lastActivePage", safePageId);
 }
@@ -71,6 +93,66 @@ export function switchPage(pageId, { replaceHistory = false } = {}) {
     updateUrlHash(pageId, { replace: replaceHistory });
   }
   updateBottomNavVisibility();
+}
+
+export function initFloatingPillDock({ onOpenPlayer, onTogglePlay } = {}) {
+  const dock = document.getElementById("tale-pill-dock");
+  const miniBar = document.getElementById("audio-player-bar");
+  const miniTrigger = document.getElementById("open-full-player");
+  const miniPlayBtn = document.getElementById("mini-play-btn");
+
+  if (!dock || dock.dataset.pillInitialized) return;
+  dock.dataset.pillInitialized = "true";
+
+  const syncScrollMerge = () => {
+    if (window.scrollY > 40 && hasLoadedAudio()) {
+      dock.classList.add("is-merged");
+    } else if (window.scrollY < 10) {
+      dock.classList.remove("is-merged");
+    }
+  };
+
+  window.addEventListener("scroll", syncScrollMerge, { passive: true });
+
+  if (miniBar) {
+    const observer = new MutationObserver(() => {
+      if (window.scrollY < 10 || !hasLoadedAudio()) {
+        dock.classList.remove("is-merged");
+      }
+    });
+    observer.observe(miniBar, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  document.querySelectorAll(".tale-nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetPage = btn.dataset.page || btn.dataset.target;
+      if (targetPage) {
+        switchPage(targetPage);
+      }
+    });
+  });
+
+  const handleOpenPlayer = (e) => {
+    if (e.target.closest("#mini-play-btn")) return;
+    if (hasLoadedAudio() && typeof onOpenPlayer === "function") {
+      onOpenPlayer();
+    }
+  };
+
+  miniTrigger?.addEventListener("click", handleOpenPlayer);
+  miniTrigger?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleOpenPlayer(e);
+    }
+  });
+
+  miniPlayBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (typeof onTogglePlay === "function") {
+      onTogglePlay();
+    }
+  });
 }
 
 export function escapeHtml(value) {
