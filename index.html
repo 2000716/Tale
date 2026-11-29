@@ -427,39 +427,45 @@
       </div>
     </div>
 
-    <div class="player hidden" id="audio-player-bar">
-      <div class="player-left" id="open-full-player">
-        <div id="mini-cover-container"></div>
-        <div class="player-info">
-          <span id="mini-player-title" class="player-title">Ingen spilles</span>
-          <span id="mini-player-sub" class="player-sub">Velg tittel</span>
-        </div>
-      </div>
-      <div class="player-controls">
-        <button id="mini-play-btn" class="icon-play-btn" aria-label="Spill eller pause">
-          <i class="fa-solid fa-play"></i>
-        </button>
+<div class="tale-pill-dock" id="tale-pill-dock" aria-label="Navigasjon og mini-spiller">
+  <div class="player hidden" id="audio-player-bar">
+    <div class="player-left" id="open-full-player">
+      <div id="mini-cover-container"></div>
+      <div class="player-info">
+        <span id="mini-player-title" class="player-title">Ingen spilles</span>
+        <span id="mini-player-sub" class="player-sub">Velg tittel</span>
       </div>
     </div>
-
-    <nav class="bottom-bar">
-      <button class="nav-btn active" data-target="Gå til Hjem">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1794700841/home_2_voelsp.png" alt="Gå til Hjem" class="nav-icon-png" />
-        <span class="nav-text">Forside</span>
+    <div class="player-controls">
+      <button type="button" id="mini-play-btn" class="icon-play-btn" aria-label="Spill eller pause">
+        <i class="fa-solid fa-play"></i>
       </button>
-
-      <button class="nav-btn" data-target="podcasts">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787433160/microphone_lygzod.png" alt="Podkaster" class="nav-icon-png" />
-        <span class="nav-text">Podkaster</span>
-      </button>
-
-      <button class="nav-btn" data-target="radio">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1794351803/radio_q29fxg.png" alt="Radio" class="nav-icon-png" />
-        <span class="nav-text">Direkte</span>
-      </button>
-    </nav>
-
+    </div>
   </div>
+
+  <nav class="bottom-bar" id="bottom-nav" aria-label="Hovedmeny">
+    <button type="button" class="nav-btn active" data-target="home" data-page="home" aria-current="page">
+      <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1794700841/home_2_voelsp.png" alt="Hjem" class="nav-icon-png" />
+      <span class="nav-text">Hjem</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="radio" data-page="radio">
+      <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1794351803/radio_q29fxg.png" alt="Radio" class="nav-icon-png" />
+      <span class="nav-text">Radio</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="podcasts" data-page="podcasts">
+      <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787433160/microphone_lygzod.png" alt="Podkast" class="nav-icon-png" />
+      <span class="nav-text">Podkast</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="library" data-page="library">
+      <i class="fa-solid fa-user nav-icon-fa" aria-hidden="true"></i>
+      <span class="nav-text">Mitt Tale</span>
+    </button>
+  </nav>
+  
+</div>
 
   <section id="profile-picker-view" class="profile-picker-view" hidden aria-labelledby="profile-picker-title">
     <div class="profile-picker-card">
