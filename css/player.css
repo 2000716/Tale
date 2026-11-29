@@ -7,35 +7,36 @@ body.nav-compact {
 }
 
 /* ==========================================
-   MINI-SPILLER (Låst og sentrert i bunn)
+   MINI-SPILLER (Integrert i flytende pille-dokk)
    ========================================== */
 .player {
-  position: fixed;
-  bottom: calc(var(--bottom-nav-height) + 12px);
-  left: 0;
-  right: 0;
-  margin: 0 auto;
+  position: relative;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  margin: 0;
+  transform: none;
 
-  transform: translateY(0px);
-
-  width: calc(100% - 24px);
-  max-width: 456px;
-  height: 62px;
-  background-color: #ffffff;
-  color: #000000;
+  width: 100%;
+  min-height: 54px;
+  background-color: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 1rem;
-  border-radius: 14px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  gap: 0.75rem;
+  padding: 6px 10px 6px 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   z-index: 1100;
   box-sizing: border-box;
 
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
               opacity 0.3s ease,
-              bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              all 0.35s cubic-bezier(0.22, 1, 0.36, 1),
               visibility 0.35s;
   opacity: 1;
   visibility: visible;
@@ -43,14 +44,10 @@ body.nav-compact {
 }
 
 .player.hidden {
-  transform: translateY(150px);
+  display: none;
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
-}
-
-body:has(#details-page.active) .player {
-  bottom: calc(env(safe-area-inset-bottom) + 12px) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -70,17 +67,19 @@ body:has(#details-page.active) .player {
 }
 
 #mini-cover-container {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-sm, 8px);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 #mini-cover-container img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 50%;
 }
 
 .player-info {
@@ -92,29 +91,29 @@ body:has(#details-page.active) .player {
 
 .player-title {
   font-size: 0.85rem;
-  font-weight: bold;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #000000;
+  color: #ffffff;
 }
 
 .player-sub {
   font-size: 0.75rem;
-  color: #666666;
+  color: #94a3b8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .icon-play-btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background-color: #f0f4fe;
-  border: 1.5px solid #2b56d0;
-  color: #2b56d0;
-  font-size: 1rem;
+  background-color: #AEC2F7;
+  border: none;
+  color: #070b1e;
+  font-size: 0.95rem;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -128,7 +127,7 @@ body:has(#details-page.active) .player {
 }
 
 .icon-play-btn i {
-  color: #2b56d0;
+  color: #070b1e;
 }
 
 /* ==========================================
@@ -183,6 +182,48 @@ body:has(#details-page.active) .player {
   opacity: 1;
   pointer-events: auto;
   visibility: visible;
+}
+
+/* Fullskjerms TikTok-stil video-bakgrunn med faste kontroller */
+#fullscreen-player.video-mode {
+  background-color: #000000;
+}
+
+.fullscreen-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  background-color: #000000;
+}
+
+.video-bottom-gradient {
+  display: none;
+}
+
+#fullscreen-player.video-mode .video-bottom-gradient {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+#fullscreen-player.video-mode .drag-handle {
+  position: relative;
+  z-index: 2;
+}
+
+#fullscreen-player.video-mode .player-full-content {
+  position: relative;
+  z-index: 2;
+}
+
+#fullscreen-player.video-mode #full-cover-container {
+  display: none;
 }
 
 .drag-handle {
