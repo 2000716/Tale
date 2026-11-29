@@ -104,29 +104,65 @@ export function initFloatingPillDock({ onOpenPlayer, onTogglePlay } = {}) {
   if (!dock || dock.dataset.pillInitialized) return;
   dock.dataset.pillInitialized = "true";
 
-  const syncScrollMerge = () => {
-    if (window.scrollY > 40 && hasLoadedAudio()) {
-      dock.classList.add("is-merged");
-    } else if (window.scrollY < 10) {
-      dock.classList.remove("is-merged");
-    }
+  // Sporer om brukeren manuelt har trykket på den aktive kategorien for å folde ut menyen midlertidig
+  let manuallyExpanded = false;
+  let lastScrollY = window.scrollY;
+
+  const expandDock = () => {
+    manuallyExpanded = true;
+    dock.classList.remove("is-merged");
   };
 
-  window.addEventListener("scroll", syncScrollMerge, { passive: true });
+  const syncScrollState = () => {
+    const currentY = window.scrollY;
+
+    // Gå helt tilbake til normal når brukeren er helt på toppen
+    if (currentY <= 4) {
+      manuallyExpanded = false;
+      dock.classList.remove("is-merged");
+      lastScrollY = currentY;
+      return;
+    }
+
+    // Hvis brukeren fortsetter å scrolle nedover etter å ha foldet ut, slå sammen igjen
+    if (currentY > lastScrollY + 8) {
+      manuallyExpanded = false;
+    }
+
+    if (!manuallyExpanded && currentY > 12 && hasLoadedAudio()) {
+      dock.classList.add("is-merged");
+    } else if (!hasLoadedAudio()) {
+      dock.classList.remove("is-merged");
+    }
+
+    lastScrollY = currentY;
+  };
+
+  window.addEventListener("scroll", syncScrollState, { passive: true });
 
   if (miniBar) {
     const observer = new MutationObserver(() => {
-      if (window.scrollY < 10 || !hasLoadedAudio()) {
+      if (window.scrollY <= 4 || !hasLoadedAudio()) {
         dock.classList.remove("is-merged");
       }
     });
     observer.observe(miniBar, { attributes: true, attributeFilter: ["class"] });
   }
 
-  document.querySelectorAll(".tale-nav-btn").forEach((btn) => {
+  document.querySelectorAll(".nav-btn, .tale-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const wasAlreadyActive = btn.classList.contains("active");
+      const isMerged = dock.classList.contains("is-merged");
       const targetPage = btn.dataset.page || btn.dataset.target;
+
+      if (wasAlreadyActive && isMerged) {
+        expandDock();
+        return;
+      }
+
       if (targetPage) {
+        manuallyExpanded = false;
+        dock.classList.remove("is-merged");
         switchPage(targetPage);
       }
     });
@@ -199,7 +235,6 @@ window.toggleReadMore = function() {
   btn.textContent = box.classList.contains('expanded') ? 'Se mindre' : 'Se mer';
 };
 
-// Automatisk oppfølging av mobil/nettleser sin tilbake-knapp
 window.addEventListener("popstate", event => {
   const fullPlayer = document.getElementById("fullscreen-player");
   const detailsPage = document.getElementById("details-page");
