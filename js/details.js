@@ -1,4 +1,4 @@
-import { playSpecificEpisode, getAudioUrl, addToQueue, isPlayableAudioUrl } from './player.js';
+import { playSpecificEpisode, getAudioUrl, addToQueue } from './player.js';
 import { state } from './state.js';
 import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
@@ -18,7 +18,7 @@ function escapeAttr(value) {
 
 // Konfigurasjon og tilstand
 const EPISODES_PER_PAGE = 10;
-const NEW_EPISODE_DAYS = 3;
+const NEW_EPISODE_DAYS = 14;
 let currentItem = null;
 let currentSeason = 1;
 let visibleEpisodesCount = EPISODES_PER_PAGE;
@@ -79,7 +79,11 @@ export async function openDetailsPage(item) {
   // 1. Vis tittel, bilde og beskrivelse med en gang fra kortet
   const itemTitle = item.title || item.name || 'Uten tittel';
   const itemSub = item.sub || item.subtitle || item.author || item.publisher || item.host || '';
-  const rawDesc = getItemDescription(item);
+  let rawDesc = item.desc || item.description || item.summary || item.about || '';
+
+  if (rawDesc.includes('Hentet via Apple Podcast API')) {
+    rawDesc = '';
+  }
 
   const imageUrl = item.cover || item.coverUrl || item.image || item.imageUrl || '';
   if (sourceLink) {
@@ -99,7 +103,7 @@ export async function openDetailsPage(item) {
 
   if (titleEl) titleEl.textContent = itemTitle;
   if (subEl) subEl.textContent = itemSub;
-  setDetailsDescription(rawDesc, { loading: contentType === 'podcast' && !rawDesc });
+  if (descEl) descEl.textContent = cleanHTML(rawDesc || 'Henter informasjon...');
 
   if (coverContainer) {
     if (imageUrl) {
@@ -107,6 +111,12 @@ export async function openDetailsPage(item) {
     } else {
       coverContainer.innerHTML = `<div class="details-cover-fallback"><i class="fa-solid fa-headphones"></i></div>`;
     }
+  }
+
+  if (descEl && readMoreBtn) {
+    descEl.style.maxHeight = '80px';
+    readMoreBtn.style.display = 'block';
+    readMoreBtn.textContent = 'Se mer';
   }
 
   if (detailsPage) {
@@ -128,17 +138,14 @@ export async function openDetailsPage(item) {
       setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
-      console.error('Kunne ikke hente podkast fra Apple Podcasts:', error);
-      if (episodeList && fetchedEpisodes.length === 0) {
-        episodeList.innerHTML = `<div class="loading-episodes">Kunne ikke laste episoder fra Apple Podcasts.<br><button class="btn-secondary" type="button" data-retry-apple-podcast>Prøv på nytt</button></div>`;
-        episodeList.querySelector('[data-retry-apple-podcast]')?.addEventListener('click', () => {
-          openDetailsPage(item);
-        });
-        if (badgeEpisodes) badgeEpisodes.textContent = 'Episoder utilgjengelige';
-      }
-      if (!cleanHTML(rawDesc).trim()) setDetailsDescription('');
+      console.warn('Apple Podcasts-oppslaget feilet:', error);
+      setupContentTypeUI(item, contentType);
     });
     return;
+  }
+
+  if (descEl && !rawDesc) {
+    descEl.textContent = 'Ingen beskrivelse tilgjengelig.';
   }
 
   if (item.episodes && Array.isArray(item.episodes)) {
@@ -176,8 +183,9 @@ export async function openDetailsPage(item) {
 
 function applyPodcastFeed(data, item, imageUrl) {
   const appleDescription = data.feed?.description || data.feed?.summary || '';
-  const description = cleanHTML(appleDescription).trim() ? appleDescription : getItemDescription(item);
-  setDetailsDescription(description);
+  if (appleDescription && descEl) {
+    descEl.innerHTML = cleanHTML(appleDescription);
+  }
 
   const feedTitle = typeof data.feed?.title === 'string' ? data.feed.title.trim() : '';
   if (feedTitle && titleEl) titleEl.textContent = feedTitle;
@@ -201,9 +209,8 @@ function applyPodcastFeed(data, item, imageUrl) {
   });
 
   fetchedEpisodes = data.items.map(ep => ({
-    id: ep.id || '',
     title: ep.title || 'Uten tittel',
-    audioUrl: ep.enclosure?.link || ep.audioUrl || '',
+    audioUrl: ep.enclosure?.link || ep.link || '',
     cover: ep.thumbnail || ep.itunes?.image || ep.enclosure?.thumbnail || imageUrl || feedImage,
     duration: ep.enclosure?.duration || ep.duration || '',
     pubDate: ep.pubDate || '',
@@ -403,33 +410,28 @@ function renderEpisodesOrChapters(items, unitName) {
     const durationText = ep.duration ? parseDuration(ep.duration) : '';
     const descText = escapeHtml(cleanHTML(ep.description || ep.summary || ''));
     const epCover = ep.cover || fallbackCover;
-    const isNew = unitName === 'episoder' && index === 0 && isNewEpisode(ep.pubDate);
+    const isNew = unitName === 'episoder' && isNewEpisode(ep.pubDate);
     const episodeTitle = ep.title || `Episode ${index + 1}`;
-    const audioUrl = getEpisodeAudioUrl(ep, unitName);
-    const canPlay = isPlayableAudioUrl(audioUrl);
 
     return `
-      <div class="episode-item${isNew ? ' is-new' : ''}${canPlay ? '' : ' is-unplayable'}" data-index="${index}">
+      <div class="episode-item${isNew ? ' is-new' : ''}" data-index="${index}">
         <div class="episode-thumb">
           ${epCover
             ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
             : '<i class="fa-solid fa-podcast"></i>'}
         </div>
         <div class="episode-info">
-          <div class="episode-title">
-            <span class="episode-title-text">${escapeHtml(episodeTitle)}</span>
-            ${isNew ? '<span class="episode-new-badge"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> NY</span>' : ''}
-          </div>
+          <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge">NY</span>' : ''}</div>
           ${descText ? `<div class="ep-desc">${descText}</div>` : ''}
           <div class="episode-footer-meta">
             ${durationText ? `<span><i class="fa-regular fa-clock"></i> ${durationText}</span>` : ''}
             ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
           </div>
         </div>
-        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="Legg til i kø" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø"${canPlay ? '' : ' disabled'}>
+        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="Legg til i kø" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø">
           <i class="fa-solid fa-plus"></i>
         </button>
-        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(audioUrl)}" data-title="${escapeAttr(ep.title || '')}" aria-label="Spill av ${escapeAttr(episodeTitle)}"${canPlay ? '' : ' disabled'}>
+        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(ep.audioUrl || ep.url || '')}" data-title="${escapeAttr(ep.title || '')}" aria-label="Spill av ${escapeAttr(episodeTitle)}">
           <i class="fa-solid fa-play"></i>
         </button>
       </div>
@@ -444,12 +446,11 @@ function renderEpisodesOrChapters(items, unitName) {
       if (!selected) return;
 
       const added = addToQueue({
-        id: selected.id,
         title: selected.title || currentItem.title,
         sub: currentItem.sub || currentItem.author || '',
-        audioUrl: getEpisodeAudioUrl(selected, unitName),
+        audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
         cover: selected.cover || fallbackCover,
-        type: detailsPage?.dataset.type || currentItem?.type || 'podcast'
+        type: currentItem?.type || 'podcast'
       });
 
       showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
@@ -463,14 +464,12 @@ function renderEpisodesOrChapters(items, unitName) {
       const selected = displayedItems[idx];
 
       if (selected) {
-        const audioUrl = getEpisodeAudioUrl(selected, unitName);
-        if (!isPlayableAudioUrl(audioUrl)) return;
         playSpecificEpisode({
           title: selected.title || currentItem.title,
           sub: currentItem.sub || currentItem.author || '',
-          audioUrl,
+          audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
           cover: selected.cover || fallbackCover,
-          type: detailsPage?.dataset.type || currentItem?.type || 'podcast'
+          type: currentItem?.type || 'podcast'
         }, 0);
       }
     });
@@ -494,39 +493,6 @@ function isNewEpisode(pubDate) {
   if (!Number.isFinite(timestamp)) return false;
   const age = Date.now() - timestamp;
   return age >= 0 && age <= NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000;
-}
-
-function getItemDescription(item) {
-  const description = item.desc || item.description || item.summary || item.about || '';
-  return String(description).includes('Hentet via Apple Podcast API') ? '' : description;
-}
-
-function getEpisodeAudioUrl(episode, unitName) {
-  const audioUrl = getAudioUrl(episode);
-  if (audioUrl) return audioUrl;
-  return unitName === 'kapitler' ? getAudioUrl(currentItem) : '';
-}
-
-function setDetailsDescription(value, { loading = false } = {}) {
-  if (!descEl) return;
-
-  const description = cleanHTML(value).trim();
-  descEl.textContent = description || (loading ? 'Henter beskrivelse...' : 'Ingen beskrivelse tilgjengelig.');
-  descEl.classList.remove('is-expanded');
-  descEl.classList.add('is-collapsed');
-
-  if (!readMoreBtn) return;
-  readMoreBtn.hidden = true;
-  readMoreBtn.textContent = 'Se mer';
-  readMoreBtn.setAttribute('aria-expanded', 'false');
-
-  requestAnimationFrame(() => {
-    if (!descEl || !readMoreBtn) return;
-    descEl.classList.remove('is-collapsed');
-    const fullHeight = descEl.scrollHeight;
-    descEl.classList.add('is-collapsed');
-    readMoreBtn.hidden = fullHeight <= descEl.clientHeight + 1;
-  });
 }
 
 export function closeDetailsPage() {
@@ -649,12 +615,11 @@ if (shareBtn) shareBtn.addEventListener('click', () => shareContent(currentItem)
 
 if (readMoreBtn && descEl) {
   readMoreBtn.addEventListener('click', () => {
-    const isExpanded = descEl.classList.toggle('is-expanded');
-    descEl.classList.toggle('is-collapsed', !isExpanded);
-    readMoreBtn.setAttribute('aria-expanded', String(isExpanded));
-    if (!isExpanded) {
+    if (descEl.style.maxHeight === 'none') {
+      descEl.style.maxHeight = '80px';
       readMoreBtn.textContent = 'Se mer';
     } else {
+      descEl.style.maxHeight = 'none';
       readMoreBtn.textContent = 'Vis mindre';
     }
   });

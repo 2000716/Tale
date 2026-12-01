@@ -14,7 +14,6 @@ let currentSlideIndex = 0;
 let sectionsUnsubscribe = null;
 let accountFavorites = [];
 const NEW_EPISODE_DAYS = 14;
-const NEW_EPISODE_BADGE_DAYS = 3;
 const AUTOMATIC_PODCAST_SOURCES = [
   {
     title: "Norske barnepodkaster",
@@ -603,11 +602,11 @@ function renderAutomaticPodcastSections() {
   });
 }
 
-function isNewEpisode(pubDate, maxAgeDays = NEW_EPISODE_DAYS) {
+function isNewEpisode(pubDate) {
   const timestamp = Date.parse(pubDate || '');
   if (!Number.isFinite(timestamp)) return false;
   const age = Date.now() - timestamp;
-  return age >= 0 && age <= maxAgeDays * 24 * 60 * 60 * 1000;
+  return age >= 0 && age <= NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000;
 }
 
 async function mapWithConcurrency(items, concurrency, mapper) {
@@ -663,11 +662,7 @@ async function renderNewEpisodesGallery(sectionsList) {
   });
 
   const episodes = results.flat()
-    .sort((left, right) => {
-      const leftDate = Date.parse(left.pubDate || '');
-      const rightDate = Date.parse(right.pubDate || '');
-      return (Number.isFinite(rightDate) ? rightDate : 0) - (Number.isFinite(leftDate) ? leftDate : 0);
-    });
+    .sort((left, right) => Date.parse(right.pubDate || '') - Date.parse(left.pubDate || ''));
 
   if (!episodes.length) {
     section.hidden = true;
@@ -678,8 +673,7 @@ async function renderNewEpisodesGallery(sectionsList) {
   container.innerHTML = episodes.map((episode, index) => {
     const title = episode.title || 'Ny episode';
     const cover = episode.thumbnail || episode.itunes?.image || episode.enclosure?.thumbnail || episode.podcastCover;
-    const audioUrl = episode.enclosure?.link || episode.audioUrl || '';
-    const showNewBadge = index === 0 && isNewEpisode(episode.pubDate, NEW_EPISODE_BADGE_DAYS);
+    const audioUrl = episode.enclosure?.link || episode.link || '';
     const itemKey = `new_episode_${index}_${Date.now()}`.replace(/[^a-zA-Z0-9_]/g, '_');
     window[itemKey] = {
       id: `new_${encodeURIComponent(episode.podcastTitle)}_${encodeURIComponent(title)}`,
@@ -695,7 +689,7 @@ async function renderNewEpisodesGallery(sectionsList) {
     return `<div class="book-card new-episode-card" data-item-key="${itemKey}" data-title="${escapeAttr(title)}">
       <div class="book-cover new-episode-cover">
         ${buildCoverMarkup(cover, title)}
-        ${showNewBadge ? '<span class="new-episode-badge" title="Nyeste episode (publisert siste 3 dager)">NY</span>' : ''}
+        <span class="new-episode-badge">NY</span>
       </div>
       <div class="book-title">${escapeAttr(title)}</div>
       <div class="book-author">${escapeAttr(episode.podcastTitle)}</div>

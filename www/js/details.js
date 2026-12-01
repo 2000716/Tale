@@ -128,14 +128,8 @@ export async function openDetailsPage(item) {
       setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
-      console.error('Kunne ikke hente podkast fra Apple Podcasts:', error);
-      if (episodeList && fetchedEpisodes.length === 0) {
-        episodeList.innerHTML = `<div class="loading-episodes">Kunne ikke laste episoder fra Apple Podcasts.<br><button class="btn-secondary" type="button" data-retry-apple-podcast>Prøv på nytt</button></div>`;
-        episodeList.querySelector('[data-retry-apple-podcast]')?.addEventListener('click', () => {
-          openDetailsPage(item);
-        });
-        if (badgeEpisodes) badgeEpisodes.textContent = 'Episoder utilgjengelige';
-      }
+      console.warn('Apple Podcasts-oppslaget feilet:', error);
+      setupContentTypeUI(item, contentType);
       if (!cleanHTML(rawDesc).trim()) setDetailsDescription('');
     });
     return;

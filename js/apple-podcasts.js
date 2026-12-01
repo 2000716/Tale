@@ -31,13 +31,12 @@ export async function searchApplePodcasts(term, { country = "NO", limit = 20 } =
 
 export async function fetchApplePodcastEpisodes(podcast) {
   const collectionId = await resolveAppleCollectionId(podcast);
-  const country = String(podcast?.country || "NO").toUpperCase();
-  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${country}_${collectionId}`;
+  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${collectionId}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.items)) return cached;
 
   return requestOnce(cacheKey, async () => {
-    const url = `${API_ROOT}/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&limit=50&country=${encodeURIComponent(country)}`;
+    const url = `${API_ROOT}/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&limit=50`;
     const data = await fetchAppleJson(url);
     if (!Array.isArray(data.results) || !data.results.length || data.resultCount === 0) {
       throw new Error(`Apple Podcasts fant ikke podkasten ${collectionId}.`);

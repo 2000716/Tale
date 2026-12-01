@@ -9,21 +9,13 @@ export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
   const bottomNav = document.getElementById("bottom-dock") || document.querySelector(".bottom-bar");
   const fullPlayer = document.getElementById("fullscreen-player");
-  const detailsPage = document.getElementById("details-page");
 
   const isFullPlayerActive = fullPlayer?.classList.contains("active");
-  const isDetailsActive = detailsPage?.classList.contains("active");
 
-  if (topBar) {
-    const isTopBarHidden = isFullPlayerActive || isDetailsActive;
-    topBar.classList.toggle("is-hidden", isTopBarHidden);
-    topBar.setAttribute("aria-hidden", String(isTopBarHidden));
-    topBar.inert = isTopBarHidden;
-  }
+  if (topBar) topBar.style.display = isFullPlayerActive ? "none" : "flex";
 
   if (bottomNav) {
     bottomNav.classList.toggle("is-hidden", isFullPlayerActive);
-    bottomNav.classList.toggle("is-details-active", !isFullPlayerActive && isDetailsActive);
     bottomNav.setAttribute("aria-hidden", String(isFullPlayerActive));
     bottomNav.inert = isFullPlayerActive;
   }
