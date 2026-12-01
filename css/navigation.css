@@ -6,8 +6,8 @@
 }
 
 .topbar-context {
-  color: var(--accent-blue, #AEC2F7);
+  color: #aec2f7;
   font-size: 1.05rem;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }

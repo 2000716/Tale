@@ -26,7 +26,7 @@
   z-index: 999;
   overflow-y: auto;
   
-  padding: calc(4rem + env(safe-area-inset-top)) 0.5rem calc(env(safe-area-inset-bottom) + 1rem);
+  padding: calc(7.5rem + env(safe-area-inset-top)) 0.5rem calc(10rem + env(safe-area-inset-bottom));
   box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
 
@@ -50,7 +50,7 @@
 #details-page .details-close-btn {
   position: absolute;
   z-index: 11;
-  top: calc(0.65rem + env(safe-area-inset-top));
+  top: calc(7.55rem + env(safe-area-inset-top));
   left: 0.75rem;
   display: grid;
   width: 40px;

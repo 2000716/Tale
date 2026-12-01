@@ -8,22 +8,19 @@ let previousScrollY = window.scrollY;
 export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
   const bottomNav = document.getElementById("bottom-dock") || document.querySelector(".bottom-bar");
-  const detailsPage = document.getElementById("details-page");
   const fullPlayer = document.getElementById("fullscreen-player");
 
-  const isDetailsActive = detailsPage?.classList.contains("active");
   const isFullPlayerActive = fullPlayer?.classList.contains("active");
-  const isOverlayActive = isDetailsActive || isFullPlayerActive;
 
-  if (topBar) topBar.style.display = isOverlayActive ? "none" : "flex";
+  if (topBar) topBar.style.display = isFullPlayerActive ? "none" : "flex";
 
   if (bottomNav) {
-    bottomNav.classList.toggle("is-hidden", isOverlayActive);
-    bottomNav.setAttribute("aria-hidden", String(isOverlayActive));
-    bottomNav.inert = isOverlayActive;
+    bottomNav.classList.toggle("is-hidden", isFullPlayerActive);
+    bottomNav.setAttribute("aria-hidden", String(isFullPlayerActive));
+    bottomNav.inert = isFullPlayerActive;
   }
   const miniPlayer = document.getElementById("audio-player-bar");
-  if (miniPlayer) miniPlayer.inert = isOverlayActive;
+  if (miniPlayer) miniPlayer.inert = isFullPlayerActive;
   updateDockScrollState();
 }
 
@@ -130,6 +127,13 @@ export function setupBottomDockScroll() {
 export function switchPage(pageId, { replaceHistory = false } = {}) {
   const targetEl = document.getElementById(pageId);
   if (!targetEl || (!FEATURES.audiobooks && pageId === "audiobooks")) pageId = "home";
+
+  const detailsPage = document.getElementById("details-page");
+  if (detailsPage?.classList.contains("active")) {
+    detailsPage.classList.remove("active");
+    detailsPage.style.removeProperty("--details-y-offset");
+    detailsPage.style.transition = "";
+  }
 
   activatePage(pageId);
   if (replaceHistory || window.location.hash !== `#${pageId}` || history.state?.route !== pageId) {

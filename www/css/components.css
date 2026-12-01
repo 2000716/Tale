@@ -130,7 +130,7 @@
 }
 
 .topbar-user-name {
-  color: var(--text-light);
+  color: #aec2f7;
   font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
@@ -394,10 +394,6 @@ main > section,
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-.bottom-dock.is-compact .bottom-bar .nav-btn.active {
-  background: transparent;
 }
 
 .bottom-dock.is-hidden {
