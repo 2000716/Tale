@@ -432,24 +432,32 @@ export function playSpecificEpisode(epData, startPosition = 0) {
   globalAudio.autoplay = false;
   globalAudio.loop = false;
   globalAudio.dataset.retryCount = "0";
-  globalAudio.src = state.selectedItem.audioUrl;
-  globalAudio.load();
 
-  globalAudio.onloadedmetadata = () => {
-    globalAudio.playbackRate = speeds[currentSpeedIndex];
-
-    if (startPosition > 0 && hasFiniteDuration() && !isLive) {
-      globalAudio.currentTime = startPosition;
-    }
+  const startPlayback = () => {
     globalAudio.play().then(() => {
       updatePlayIcons(true);
       if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
-    }).catch(e => console.log("Auto-play hindret:", e));
+    }).catch(error => {
+      console.warn("Avspilling kunne ikke startes:", error);
+      updatePlayIcons(false);
+    });
+  };
+
+  globalAudio.onloadedmetadata = () => {
+    globalAudio.playbackRate = speeds[currentSpeedIndex];
+    if (startPosition > 0 && hasFiniteDuration() && !isLive) {
+      globalAudio.currentTime = startPosition;
+    }
+    if (!isLive) startPlayback();
 
     if (totalTimeSpan) {
       totalTimeSpan.textContent = isLive ? "DIREKTE" : (hasFiniteDuration() ? formatTime(globalAudio.duration) : "0:00");
     }
   };
+
+  globalAudio.src = state.selectedItem.audioUrl;
+  globalAudio.load();
+  if (isLive) startPlayback();
 
   updateMediaSession(state.selectedItem);
 
@@ -612,6 +620,7 @@ export function setupAudioListeners() {
   globalAudio.onplay = () => {
     updatePlayIcons(true);
     updateContentPlayButtons();
+    if (isLiveItem()) globalAudio.dataset.retryCount = "0";
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
   };
 
@@ -655,12 +664,11 @@ export function setupAudioListeners() {
 
   globalAudio.onerror = () => {
     const currentSrc = globalAudio.currentSrc || globalAudio.src;
-    const isLiveStream = isLiveItem(state.selectedItem);
     const mediaError = globalAudio.error;
 
     console.warn("Lydfeil oppsto:", mediaError ? mediaError.code : "ukjent", currentSrc);
 
-    if (isLiveStream || !currentSrc || !navigator.onLine) {
+    if (!currentSrc || !navigator.onLine) {
       updatePlayIcons(false);
       updateContentPlayButtons();
       return;
