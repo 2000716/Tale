@@ -176,6 +176,8 @@ function setupAuthEventListeners() {
       const firstName = document.getElementById("auth-firstname")?.value.trim() || "";
       const lastName = document.getElementById("auth-lastname")?.value.trim() || "";
       const errorEl = document.getElementById("auth-error");
+      const submitBtn = document.getElementById("auth-submit-btn");
+      const toggleAuthModeBtn = document.getElementById("toggle-auth-mode");
 
       if (errorEl) errorEl.innerText = "";
 
@@ -184,10 +186,25 @@ function setupAuthEventListeners() {
         return;
       }
 
+      if (submitBtn?.disabled) return;
+      const originalSubmitText = submitBtn?.innerText;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = state.isSignUp ? "Oppretter konto..." : "Logger inn...";
+      }
+      if (toggleAuthModeBtn) toggleAuthModeBtn.disabled = true;
+
       try {
-        await submitAuthForm(email, password, firstName, lastName);
+        await submitAuthForm(email.trim(), password, firstName, lastName);
       } catch (err) {
-        if (errorEl) errorEl.innerText = err.message || "En feil oppstod ved autentisering.";
+        console.error("Autentisering feilet:", err);
+        if (errorEl) errorEl.innerText = getAuthErrorMessage(err);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = originalSubmitText;
+        }
+        if (toggleAuthModeBtn) toggleAuthModeBtn.disabled = false;
       }
     });
   }
@@ -212,6 +229,24 @@ function setupAuthEventListeners() {
   if (logoutBtn) {
     logoutBtn.addEventListener("click", handleLogout);
   }
+}
+
+function getAuthErrorMessage(error) {
+  const messages = {
+    "auth/quota-exceeded": "Firebase har nådd en kvote for innlogging eller registrering. Vent litt og prøv igjen. Hvis feilen fortsetter, må Tale-administratoren kontrollere Authentication-kvotene i Firebase Console.",
+    "auth/too-many-requests": "For mange forsøk. Vent litt før du prøver igjen.",
+    "auth/invalid-email": "Skriv inn en gyldig e-postadresse.",
+    "auth/invalid-credential": "E-posten eller passordet er feil.",
+    "auth/invalid-login-credentials": "E-posten eller passordet er feil.",
+    "auth/user-not-found": "Det finnes ingen konto med denne e-postadressen.",
+    "auth/wrong-password": "E-posten eller passordet er feil.",
+    "auth/email-already-in-use": "Det finnes allerede en konto med denne e-postadressen. Prøv å logge inn.",
+    "auth/weak-password": "Passordet er for svakt. Velg et sterkere passord.",
+    "auth/operation-not-allowed": "Innlogging med e-post og passord er ikke aktivert for Tale. Kontakt administratoren.",
+    "auth/network-request-failed": "Kunne ikke kontakte Firebase. Kontroller internettforbindelsen og prøv igjen."
+  };
+
+  return messages[error?.code] || "Innloggingen eller registreringen kunne ikke gjennomføres. Prøv igjen senere.";
 }
 
 export async function submitAuthForm(email, password, firstName = "", lastName = "") {
