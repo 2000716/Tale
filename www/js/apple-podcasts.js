@@ -1,3 +1,5 @@
+import { APPLE_CACHE_PREFIX, MAX_APPLE_CACHE_CHARS, clearAppleCache, isStorageQuotaError, pruneAppleCache } from "./storage-cache.js";
+
 const API_ROOT = "https://itunes.apple.com";
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL = 12 * 60 * 60 * 1000;
@@ -8,7 +10,7 @@ export async function searchApplePodcasts(term, { country = "NO", limit = 20 } =
   const searchTerm = String(term || "").trim();
   if (!searchTerm) return [];
 
-  const cacheKey = `tale_apple_search_${country}_${limit}_${normalizeText(searchTerm)}`;
+  const cacheKey = `${APPLE_CACHE_PREFIX}search_${country}_${limit}_${normalizeText(searchTerm)}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.results)) {
     return cached.results;
@@ -30,7 +32,7 @@ export async function searchApplePodcasts(term, { country = "NO", limit = 20 } =
 export async function fetchApplePodcastEpisodes(podcast) {
   const collectionId = await resolveAppleCollectionId(podcast);
   const country = String(podcast?.country || "NO").toUpperCase();
-  const cacheKey = `tale_apple_episodes_${country}_${collectionId}`;
+  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${country}_${collectionId}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.items)) return cached;
 
@@ -73,7 +75,7 @@ async function resolveAppleCollectionId(podcast) {
     throw new Error("Podkasten mangler Apple-ID og tittel for Apple Podcasts-søk.");
   }
 
-  const cacheKey = `tale_apple_resolve_${normalizeText(searchTerm)}`;
+  const cacheKey = `${APPLE_CACHE_PREFIX}resolve_${normalizeText(searchTerm)}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && cached.collectionId) return cached.collectionId;
 
@@ -194,9 +196,25 @@ function readCache(key) {
 
 function writeCache(key, value, ttl) {
   if (typeof localStorage === "undefined") return;
+  const serialized = JSON.stringify({ ...value, expiresAt: Date.now() + ttl });
+  const cacheSize = key.length + serialized.length;
+  if (cacheSize > MAX_APPLE_CACHE_CHARS) return;
+
   try {
-    localStorage.setItem(key, JSON.stringify({ ...value, expiresAt: Date.now() + ttl }));
+    pruneAppleCache(key, cacheSize);
+    localStorage.setItem(key, serialized);
   } catch (error) {
-    console.warn("Kunne ikke lagre Apple Podcasts-cache:", error);
+    if (!isStorageQuotaError(error)) {
+      console.warn("Kunne ikke lagre Apple Podcasts-cache:", error);
+      return;
+    }
+
+    try {
+      clearAppleCache();
+      localStorage.setItem(key, serialized);
+    } catch (retryError) {
+      console.warn("Kunne ikke lagre Apple Podcasts-cache:", retryError);
+    }
   }
 }
+

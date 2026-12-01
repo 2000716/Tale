@@ -6,6 +6,13 @@ import {
   browserLocalPersistence 
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { pruneAppleCache } from "./storage-cache.js";
+
+try {
+  pruneAppleCache();
+} catch (error) {
+  console.warn("Kunne ikke rydde Apple Podcasts-cache før Firebase-oppstart:", error);
+}
 
 // Din Firebase-konfigurasjon
 const firebaseConfig = {
