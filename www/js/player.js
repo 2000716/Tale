@@ -110,12 +110,14 @@ export function addToQueue(epData, { playNext = false } = {}) {
   } else {
     state.queue.push(normalized);
   }
+  updateQueueUI();
   return true;
 }
 
 export function playNextInQueue() {
   if (!Array.isArray(state.queue) || state.queue.length === 0) return false;
   const nextEpisode = state.queue.shift();
+  updateQueueUI();
   playSpecificEpisode(nextEpisode, 0);
   return true;
 }
@@ -133,16 +135,23 @@ function renderQueueInSheet() {
   queueContainer.replaceChildren();
 
   if (queue.length === 0) {
-    queueContainer.style.display = "none";
+    queueContainer.style.display = "flex";
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "queue-empty";
+    emptyMessage.textContent = "Ingen episoder i køen.";
+    queueContainer.appendChild(emptyMessage);
     return;
   }
 
   queueContainer.style.display = "flex";
 
   queue.forEach((item, index) => {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "queue-item";
+    const entry = document.createElement("div");
+    entry.className = "queue-entry";
+
+    const playButton = document.createElement("button");
+    playButton.type = "button";
+    playButton.className = "queue-item";
 
     const textWrap = document.createElement("div");
     textWrap.style.minWidth = "0";
@@ -163,15 +172,45 @@ function renderQueueInSheet() {
     icon.style.color = "#AEC2F7";
     icon.style.fontSize = "0.85rem";
 
-    row.append(textWrap, icon);
-    row.onclick = () => {
+    playButton.append(textWrap, icon);
+    playButton.onclick = () => {
       state.queue.splice(index, 1);
+      updateQueueUI();
       document.getElementById("info-sheet-overlay")?.classList.remove("active");
       playSpecificEpisode(item, 0);
     };
 
-    queueContainer.appendChild(row);
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "queue-remove-btn";
+    removeButton.setAttribute("aria-label", `Fjern ${item.title} fra køen`);
+    removeButton.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+    removeButton.onclick = () => {
+      state.queue.splice(index, 1);
+      updateQueueUI();
+    };
+
+    entry.append(playButton, removeButton);
+    queueContainer.appendChild(entry);
   });
+}
+
+function updateQueueUI() {
+  const queue = Array.isArray(state.queue) ? state.queue : [];
+  const queueCount = document.getElementById("player-queue-count");
+  const moreOptionsBtn = document.getElementById("more-options-btn");
+  if (queueCount) {
+    queueCount.textContent = queue.length > 99 ? "99+" : String(queue.length);
+    queueCount.hidden = queue.length === 0;
+  }
+  if (moreOptionsBtn) {
+    moreOptionsBtn.setAttribute("aria-label", queue.length
+      ? `Åpne kø med ${queue.length} ${queue.length === 1 ? "episode" : "episoder"} og flere valg`
+      : "Åpne kø og flere valg");
+  }
+
+  const infoSheetOverlay = document.getElementById("info-sheet-overlay");
+  if (infoSheetOverlay?.classList.contains("active")) renderQueueInSheet();
 }
 
 function updateContentPlayButtons() {
@@ -302,6 +341,8 @@ export function setupExtraPlayerControls() {
       playNextInQueue();
     };
   }
+
+  updateQueueUI();
 }
 
 export function updateMediaSession(item) {
@@ -444,12 +485,13 @@ export function openFullscreenPlayer({ returnRoute } = {}) {
   const fullPlayer = document.getElementById("fullscreen-player");
   if (!fullPlayer) return;
 
+  const wasActive = fullPlayer.classList.contains("active");
   rememberPlayerReturnPage();
   fullPlayer.style.setProperty("--y-offset", "0px");
   fullPlayer.classList.remove("is-dragging");
   fullPlayer.classList.add("active");
 
-  updateUrlHash("fullscreen-player", { returnRoute });
+  if (!wasActive) updateUrlHash("fullscreen-player", { returnRoute });
   updateBottomNavVisibility();
 }
 
