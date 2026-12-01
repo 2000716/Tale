@@ -14,6 +14,14 @@ let sleepTimeout = null;
 let sleepInterval = null;
 let targetTime = null;
 
+function hasFiniteDuration() {
+  return Number.isFinite(globalAudio.duration) && globalAudio.duration > 0;
+}
+
+function isLiveItem(item = state.selectedItem) {
+  return Boolean(item?.isRadio || item?.type === "radio" || item?.isLive);
+}
+
 function updateSleepDisplay() {
   const sleepLabel = document.getElementById("sleep-label");
   if (!sleepLabel || !targetTime) return;
@@ -25,7 +33,7 @@ function updateSleepDisplay() {
   }
 
   const remainingMins = Math.ceil(remainingMs / 60000);
-  sleepLabel.innerText = `${remainingMins}m`;
+  sleepLabel.textContent = `${remainingMins}m`;
 }
 
 export function clearSleepTimer() {
@@ -37,7 +45,7 @@ export function clearSleepTimer() {
 
   const sleepLabel = document.getElementById("sleep-label");
   const sleepBtn = document.getElementById("sleep-btn");
-  if (sleepLabel) sleepLabel.innerText = "Av";
+  if (sleepLabel) sleepLabel.textContent = "Av";
   if (sleepBtn) sleepBtn.classList.remove("active");
 }
 
@@ -63,26 +71,113 @@ function setSleepTimer(minutes) {
 }
 
 export function isPlayableAudioUrl(url) {
-  if (!url || typeof url !== 'string') return false;
+  if (!url || typeof url !== "string") return false;
   const cleaned = url.trim();
-  if (!cleaned || cleaned === 'undefined' || cleaned === 'null') return false;
+  if (!cleaned || cleaned === "undefined" || cleaned === "null") return false;
 
   const looksLikeStream = /^(https?:\/\/|\/|blob:|data:)/i.test(cleaned);
   const path = cleaned.split(/[?#]/, 1)[0];
-  const looksLikeFile = /\.(mp3|aac|wav|ogg|m4a|m4b|mp4|webm|flac|opus|m3u8|pls|aac)(?:$|\/)/i.test(path);
+  const looksLikeFile = /\.(mp3|aac|wav|ogg|m4a|m4b|mp4|webm|flac|opus|m3u8|pls)(?:$|\/)/i.test(path);
   const looksLikeStreamEndpoint = /(?:stream|audio|listen|radio|podcast|play|media|download|file|mp3|aac|m4a|m4b|ogg|wav|webm|flac|opus)/i.test(cleaned);
 
   return looksLikeStream && (looksLikeFile || looksLikeStreamEndpoint || /^https?:\/\/[^?#]+(?:[?#].*)?$/i.test(cleaned));
 }
 
 export function getAudioUrl(item = {}) {
-  return item.audioUrl || item.audioURL || item.audio || item.streamUrl || item.streamURL || item.mediaUrl || item.enclosureUrl || item.url || '';
+  return item.audioUrl || item.audioURL || item.audio || item.streamUrl || item.streamURL || item.mediaUrl || item.enclosureUrl || item.url || "";
+}
+
+// ==========================================
+// KØ-SYSTEM ("LEGG TIL I KØ / SPILL NESTE")
+// ==========================================
+export function addToQueue(epData, { playNext = false } = {}) {
+  const audioUrl = getAudioUrl(epData);
+  if (!epData || !isPlayableAudioUrl(audioUrl)) return false;
+  if (!Array.isArray(state.queue)) state.queue = [];
+
+  const normalized = {
+    id: epData.id || epData.title,
+    title: epData.title || "Ukjent tittel",
+    sub: epData.sub || epData.author || "",
+    audioUrl,
+    cover: epData.cover || epData.coverUrl || "",
+    isRadio: Boolean(epData.isRadio || epData.type === "radio"),
+    type: epData.type || (epData.isRadio ? "radio" : "podcast")
+  };
+
+  if (playNext) {
+    state.queue.unshift(normalized);
+  } else {
+    state.queue.push(normalized);
+  }
+  return true;
+}
+
+export function playNextInQueue() {
+  if (!Array.isArray(state.queue) || state.queue.length === 0) return false;
+  const nextEpisode = state.queue.shift();
+  playSpecificEpisode(nextEpisode, 0);
+  return true;
+}
+
+function renderQueueInSheet() {
+  const queueContainer = document.getElementById("player-queue-section");
+  const playNextBtn = document.getElementById("opt-play-next-btn");
+  const queue = Array.isArray(state.queue) ? state.queue : [];
+
+  if (playNextBtn) {
+    playNextBtn.style.display = queue.length > 0 ? "flex" : "none";
+  }
+
+  if (!queueContainer) return;
+  queueContainer.replaceChildren();
+
+  if (queue.length === 0) {
+    queueContainer.style.display = "none";
+    return;
+  }
+
+  queueContainer.style.display = "flex";
+
+  queue.forEach((item, index) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "queue-item";
+
+    const textWrap = document.createElement("div");
+    textWrap.style.minWidth = "0";
+    textWrap.style.flex = "1";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "queue-item-title";
+    titleEl.textContent = `${index + 1}. ${item.title}`;
+
+    const subEl = document.createElement("div");
+    subEl.className = "queue-item-sub";
+    subEl.textContent = item.sub || "I kø";
+
+    textWrap.append(titleEl, subEl);
+
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-play";
+    icon.style.color = "#AEC2F7";
+    icon.style.fontSize = "0.85rem";
+
+    row.append(textWrap, icon);
+    row.onclick = () => {
+      state.queue.splice(index, 1);
+      document.getElementById("info-sheet-overlay")?.classList.remove("active");
+      playSpecificEpisode(item, 0);
+    };
+
+    queueContainer.appendChild(row);
+  });
 }
 
 function updateContentPlayButtons() {
   const selected = state.selectedItem;
   const currentSource = globalAudio.currentSrc || globalAudio.src;
-  const isPlaying = !!selected && !globalAudio.paused && !globalAudio.ended;
+  const isPlaying = Boolean(selected) && !globalAudio.paused && !globalAudio.ended;
 
   document.querySelectorAll(".radio-play-btn, .btn-play-sm, .btn-play-featured").forEach(button => {
     const owner = button.closest("[data-audio]");
@@ -99,11 +194,11 @@ function updateContentPlayButtons() {
 
 // Global spoling for både UI-knapper og låseskjerm
 export function skipTime(seconds) {
-  if (!globalAudio.duration) return;
+  if (!hasFiniteDuration() || isLiveItem()) return;
   const newTime = globalAudio.currentTime + seconds;
   globalAudio.currentTime = Math.max(0, Math.min(newTime, globalAudio.duration));
-  
-  if (state.selectedItem?.title && !state.selectedItem.isRadio) {
+
+  if (state.selectedItem?.title && !isLiveItem(state.selectedItem)) {
     const key = state.selectedItem.id || state.selectedItem.title;
     saveProgressToFirestore(key, state.selectedItem);
   }
@@ -122,27 +217,28 @@ export function setupExtraPlayerControls() {
   const infoSheetOverlay = document.getElementById("info-sheet-overlay");
   const optAboutBtn = document.getElementById("opt-about-btn");
   const optShareBtn = document.getElementById("opt-share-btn");
+  const optPlayNextBtn = document.getElementById("opt-play-next-btn");
 
-  const rewindBtn = document.getElementById("rewind-15-btn");
-  const forwardBtn = document.getElementById("forward-15-btn");
+  const rewindBtn = document.getElementById("skip-back-btn") || document.getElementById("rewind-15-btn");
+  const forwardBtn = document.getElementById("skip-forward-btn") || document.getElementById("forward-15-btn");
   if (rewindBtn) rewindBtn.onclick = () => skipTime(-15);
   if (forwardBtn) forwardBtn.onclick = () => skipTime(15);
 
   // Vis den lagrede hastigheten ved oppstart og sett på element
   const currentSpeed = speeds[currentSpeedIndex];
   globalAudio.playbackRate = currentSpeed;
-  if (speedLabel) speedLabel.innerText = `${currentSpeed.toFixed(1)}x`;
+  if (speedLabel) speedLabel.textContent = `${currentSpeed.toFixed(1)}x`;
   if (speedBtn) speedBtn.classList.toggle("active", currentSpeed !== 1.0);
 
   if (speedBtn) {
     speedBtn.onclick = () => {
       currentSpeedIndex = (currentSpeedIndex + 1) % speeds.length;
       const newSpeed = speeds[currentSpeedIndex];
-      
+
       globalAudio.playbackRate = newSpeed;
       localStorage.setItem("tale_playback_rate", newSpeed.toString());
-      
-      if (speedLabel) speedLabel.innerText = `${newSpeed.toFixed(1)}x`;
+
+      if (speedLabel) speedLabel.textContent = `${newSpeed.toFixed(1)}x`;
       speedBtn.classList.toggle("active", newSpeed !== 1.0);
     };
   }
@@ -174,8 +270,9 @@ export function setupExtraPlayerControls() {
     moreOptionsBtn.onclick = () => {
       const titleElem = document.getElementById("sheet-item-title");
       if (titleElem && state.selectedItem?.title) {
-        titleElem.innerText = state.selectedItem.title;
+        titleElem.textContent = state.selectedItem.title;
       }
+      renderQueueInSheet();
       infoSheetOverlay.classList.add("active");
     };
 
@@ -198,21 +295,28 @@ export function setupExtraPlayerControls() {
       shareContent(state.selectedItem);
     };
   }
+
+  if (optPlayNextBtn) {
+    optPlayNextBtn.onclick = () => {
+      if (infoSheetOverlay) infoSheetOverlay.classList.remove("active");
+      playNextInQueue();
+    };
+  }
 }
 
 export function updateMediaSession(item) {
-  if ('mediaSession' in navigator) {
-    const coverUrl = item.cover || item.coverUrl || '';
+  if ("mediaSession" in navigator) {
+    const coverUrl = item.cover || item.coverUrl || "";
 
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: item.title || 'Innhold',
-        artist: item.sub || item.author || '',
-        album: item.type === 'podcast' ? 'Podcast' : (item.type === 'audiobook' ? 'Lydbok' : 'Tale'),
+        title: item.title || "Innhold",
+        artist: item.sub || item.author || "",
+        album: item.type === "podcast" ? "Podcast" : (item.type === "audiobook" ? "Lydbok" : "Tale"),
         artwork: coverUrl ? [
-          { src: coverUrl, sizes: '96x96' },
-          { src: coverUrl, sizes: '192x192' },
-          { src: coverUrl, sizes: '512x512' }
+          { src: coverUrl, sizes: "96x96" },
+          { src: coverUrl, sizes: "192x192" },
+          { src: coverUrl, sizes: "512x512" }
         ] : []
       });
 
@@ -224,20 +328,21 @@ export function updateMediaSession(item) {
         }
       };
 
-      setActionHandler('play', () => {
+      setActionHandler("play", () => {
         globalAudio.play().catch(() => updatePlayIcons(false));
       });
-      setActionHandler('pause', () => {
+      setActionHandler("pause", () => {
         globalAudio.pause();
       });
-      setActionHandler('seekbackward', (details) => {
+      setActionHandler("seekbackward", (details) => {
         skipTime(-(details.seekOffset || 15));
       });
-      setActionHandler('seekforward', (details) => {
+      setActionHandler("seekforward", (details) => {
         skipTime(details.seekOffset || 15);
       });
-      setActionHandler('seekto', (details) => {
-        if (details.fastSeek && ('fastSeek' in globalAudio)) {
+      setActionHandler("seekto", (details) => {
+        if (!hasFiniteDuration() || isLiveItem()) return;
+        if (details.fastSeek && ("fastSeek" in globalAudio)) {
           globalAudio.fastSeek(details.seekTime);
           return;
         }
@@ -245,7 +350,7 @@ export function updateMediaSession(item) {
           globalAudio.currentTime = details.seekTime;
         }
       });
-      setActionHandler('stop', () => {
+      setActionHandler("stop", () => {
         globalAudio.pause();
         globalAudio.currentTime = 0;
       });
@@ -260,7 +365,8 @@ export function openDetailsView(item) {
 }
 
 export function playSpecificEpisode(epData, startPosition = 0) {
-  if (!epData || !epData.audioUrl || !isPlayableAudioUrl(epData.audioUrl)) {
+  const audioUrl = getAudioUrl(epData);
+  if (!epData || !audioUrl || !isPlayableAudioUrl(audioUrl)) {
     alert("Ingen gyldig lydkilde funnet for dette elementet.");
     return;
   }
@@ -270,13 +376,18 @@ export function playSpecificEpisode(epData, startPosition = 0) {
     id: epData.id || epData.title,
     title: epData.title || "Ukjent tittel",
     sub: epData.sub || epData.author || "",
-    audioUrl: getAudioUrl(epData),
+    audioUrl,
     cover: epData.cover || epData.coverUrl || "",
-    isRadio: epData.isRadio || epData.type === "radio" || false,
+    isRadio: Boolean(epData.isRadio || epData.type === "radio"),
     type: epData.type || (epData.isRadio ? "radio" : "podcast")
   };
 
   const totalTimeSpan = document.getElementById("total-time");
+  const isLive = isLiveItem(state.selectedItem);
+  if (totalTimeSpan) {
+    totalTimeSpan.textContent = isLive ? "DIREKTE" : "0:00";
+  }
+
   globalAudio.autoplay = false;
   globalAudio.loop = false;
   globalAudio.dataset.retryCount = "0";
@@ -286,16 +397,16 @@ export function playSpecificEpisode(epData, startPosition = 0) {
   globalAudio.onloadedmetadata = () => {
     globalAudio.playbackRate = speeds[currentSpeedIndex];
 
-    if (startPosition > 0) {
+    if (startPosition > 0 && hasFiniteDuration() && !isLive) {
       globalAudio.currentTime = startPosition;
     }
     globalAudio.play().then(() => {
       updatePlayIcons(true);
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = "playing";
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
     }).catch(e => console.log("Auto-play hindret:", e));
 
-    if (totalTimeSpan && globalAudio.duration) {
-      totalTimeSpan.innerText = formatTime(globalAudio.duration);
+    if (totalTimeSpan) {
+      totalTimeSpan.textContent = isLive ? "DIREKTE" : (hasFiniteDuration() ? formatTime(globalAudio.duration) : "0:00");
     }
   };
 
@@ -303,8 +414,8 @@ export function playSpecificEpisode(epData, startPosition = 0) {
 
   const miniTitle = document.getElementById("mini-player-title");
   const miniSub = document.getElementById("mini-player-sub");
-  if (miniTitle) miniTitle.innerText = state.selectedItem.title;
-  if (miniSub) miniSub.innerText = state.selectedItem.sub;
+  if (miniTitle) miniTitle.textContent = state.selectedItem.title;
+  if (miniSub) miniSub.textContent = state.selectedItem.sub;
 
   const miniCoverContainer = document.getElementById("mini-cover-container");
   if (miniCoverContainer) {
@@ -315,8 +426,8 @@ export function playSpecificEpisode(epData, startPosition = 0) {
 
   const fullTitle = document.getElementById("full-title");
   const fullSub = document.getElementById("full-sub");
-  if (fullTitle) fullTitle.innerText = state.selectedItem.title;
-  if (fullSub) fullSub.innerText = state.selectedItem.sub;
+  if (fullTitle) fullTitle.textContent = state.selectedItem.title;
+  if (fullSub) fullSub.textContent = state.selectedItem.sub;
 
   const fullCoverContainer = document.getElementById("full-cover-container");
   if (fullCoverContainer) {
@@ -334,10 +445,10 @@ export function openFullscreenPlayer({ returnRoute } = {}) {
   if (!fullPlayer) return;
 
   rememberPlayerReturnPage();
-  fullPlayer.style.setProperty('--y-offset', '0px');
-  fullPlayer.classList.remove('is-dragging');
-  fullPlayer.classList.add('active');
-  
+  fullPlayer.style.setProperty("--y-offset", "0px");
+  fullPlayer.classList.remove("is-dragging");
+  fullPlayer.classList.add("active");
+
   updateUrlHash("fullscreen-player", { returnRoute });
   updateBottomNavVisibility();
 }
@@ -352,10 +463,10 @@ export function closeFullscreenPlayer({ restorePreviousPage = true } = {}) {
     history.back();
     return;
   }
-  
-  fullPlayer.classList.remove('is-dragging');
-  fullPlayer.classList.remove('active');
-  fullPlayer.style.removeProperty('--y-offset');
+
+  fullPlayer.classList.remove("is-dragging");
+  fullPlayer.classList.remove("active");
+  fullPlayer.style.removeProperty("--y-offset");
 
   if (isPlayerRoute) {
     const returnPage = history.state?.pageId || localStorage.getItem("lastPlayerReturnPage") || "home";
@@ -392,7 +503,7 @@ function setupDragToDismiss() {
   let dragging = false;
 
   const onStart = (clientY, target) => {
-    if (target.closest('input') || target.closest('button') || target.closest('.close-btn')) return;
+    if (target.closest("input") || target.closest("button") || target.closest(".close-btn")) return;
     startY = clientY;
     currentY = clientY;
     dragging = true;
@@ -405,8 +516,8 @@ function setupDragToDismiss() {
     const deltaY = currentY - startY;
 
     if (deltaY > 0) {
-      fullPlayer.classList.add('is-dragging');
-      fullPlayer.style.setProperty('--y-offset', `${deltaY}px`);
+      fullPlayer.classList.add("is-dragging");
+      fullPlayer.style.setProperty("--y-offset", `${deltaY}px`);
     }
   };
 
@@ -414,17 +525,17 @@ function setupDragToDismiss() {
     if (!dragging) return;
     dragging = false;
 
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('mouseup', onEnd);
+    window.removeEventListener("mousemove", onMouseMove);
+    window.removeEventListener("mouseup", onEnd);
 
     const deltaY = currentY - startY;
-    fullPlayer.classList.remove('is-dragging');
+    fullPlayer.classList.remove("is-dragging");
     fullPlayer.style.transition = "transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.25s ease";
 
     if (deltaY > 100) {
       closeFullscreenPlayer();
     } else {
-      fullPlayer.style.setProperty('--y-offset', '0px');
+      fullPlayer.style.setProperty("--y-offset", "0px");
     }
 
     setTimeout(() => {
@@ -434,14 +545,14 @@ function setupDragToDismiss() {
 
   const onMouseMove = (e) => onMove(e.clientY);
 
-  fullPlayer.addEventListener('touchstart', (e) => onStart(e.touches[0].clientY, e.target), { passive: true });
-  fullPlayer.addEventListener('touchmove', (e) => onMove(e.touches[0].clientY), { passive: true });
-  fullPlayer.addEventListener('touchend', onEnd);
+  fullPlayer.addEventListener("touchstart", (e) => onStart(e.touches[0].clientY, e.target), { passive: true });
+  fullPlayer.addEventListener("touchmove", (e) => onMove(e.touches[0].clientY), { passive: true });
+  fullPlayer.addEventListener("touchend", onEnd);
 
-  fullPlayer.addEventListener('mousedown', (e) => {
+  fullPlayer.addEventListener("mousedown", (e) => {
     onStart(e.clientY, e.target);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onEnd);
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onEnd);
   });
 }
 
@@ -459,14 +570,15 @@ export function setupAudioListeners() {
   globalAudio.onplay = () => {
     updatePlayIcons(true);
     updateContentPlayButtons();
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = "playing";
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
   };
+
   globalAudio.onpause = () => {
     updatePlayIcons(false);
     updateContentPlayButtons();
-    if ('mediaSession' in navigator && !globalAudio.ended) navigator.mediaSession.playbackState = "paused";
+    if ("mediaSession" in navigator && !globalAudio.ended) navigator.mediaSession.playbackState = "paused";
 
-    if (globalAudio.ended || !state.selectedItem?.title || state.selectedItem.isRadio) return;
+    if (globalAudio.ended || !state.selectedItem?.title || isLiveItem(state.selectedItem)) return;
 
     const key = state.selectedItem.id || state.selectedItem.title;
     saveProgressToFirestore(key, state.selectedItem);
@@ -474,13 +586,18 @@ export function setupAudioListeners() {
 
   globalAudio.ontimeupdate = () => {
     updateContentPlayButtons();
-    if (!state.isUserSeeking && globalAudio.duration) {
+    if (isLiveItem()) {
+      if (totalTimeSpan) totalTimeSpan.textContent = "DIREKTE";
+      return;
+    }
+
+    if (!state.isUserSeeking && hasFiniteDuration()) {
       const progressPercent = (globalAudio.currentTime / globalAudio.duration) * 100;
       if (progressBar) progressBar.value = progressPercent;
-      if (currentTimeSpan) currentTimeSpan.innerText = formatTime(globalAudio.currentTime);
-      if (totalTimeSpan) totalTimeSpan.innerText = formatTime(globalAudio.duration);
+      if (currentTimeSpan) currentTimeSpan.textContent = formatTime(globalAudio.currentTime);
+      if (totalTimeSpan) totalTimeSpan.textContent = formatTime(globalAudio.duration);
 
-      if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
+      if ("mediaSession" in navigator && "setPositionState" in navigator.mediaSession) {
         try {
           navigator.mediaSession.setPositionState({
             duration: globalAudio.duration,
@@ -488,27 +605,20 @@ export function setupAudioListeners() {
             position: globalAudio.currentTime
           });
         } catch (e) {
-          // Ignorer om varighet ikke er tilgjengelig ennå
+          // Ignorer om varighet ikke er støttet av strømmen
         }
       }
-
     }
   };
 
   globalAudio.onerror = () => {
     const currentSrc = globalAudio.currentSrc || globalAudio.src;
-    const isLiveStream = !!(state.selectedItem?.isRadio || state.selectedItem?.type === "radio" || state.selectedItem?.isLive);
+    const isLiveStream = isLiveItem(state.selectedItem);
     const mediaError = globalAudio.error;
 
     console.warn("Lydfeil oppsto:", mediaError ? mediaError.code : "ukjent", currentSrc);
 
-    if (isLiveStream) {
-      updatePlayIcons(false);
-      updateContentPlayButtons();
-      return;
-    }
-
-    if (!currentSrc || !navigator.onLine) {
+    if (isLiveStream || !currentSrc || !navigator.onLine) {
       updatePlayIcons(false);
       updateContentPlayButtons();
       return;
@@ -527,7 +637,7 @@ export function setupAudioListeners() {
     setTimeout(() => {
       try {
         globalAudio.src = currentSrc;
-        globalAudio.currentTime = currentPos;
+        if (hasFiniteDuration()) globalAudio.currentTime = currentPos;
         globalAudio.load();
         globalAudio.play().catch(() => updatePlayIcons(false));
       } catch (err) {
@@ -546,15 +656,12 @@ export function setupAudioListeners() {
     updatePlayIcons(false);
     updateContentPlayButtons();
     clearSleepTimer();
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = "none";
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
     if (progressBar) progressBar.value = 0;
-    if (currentTimeSpan) currentTimeSpan.innerText = "0:00";
+    if (currentTimeSpan) currentTimeSpan.textContent = "0:00";
 
-    const isLiveStream = !!(state.selectedItem?.isRadio || state.selectedItem?.type === "radio" || state.selectedItem?.isLive);
-    if (isLiveStream) {
-      if (document.getElementById("audio-player-bar")) {
-        document.getElementById("audio-player-bar").classList.remove("hidden");
-      }
+    if (isLiveItem(finishedItem)) {
+      document.getElementById("audio-player-bar")?.classList.remove("hidden");
       return;
     }
 
@@ -566,6 +673,9 @@ export function setupAudioListeners() {
       }
 
       if (state.selectedItem !== finishedItem) return;
+
+      // Spill neste i køen hvis brukeren har lagt til episoder
+      if (playNextInQueue()) return;
 
       closeFullscreenPlayer();
       document.getElementById("audio-player-bar")?.classList.add("hidden");
@@ -581,17 +691,16 @@ export function setupAudioListeners() {
 
   if (progressBar) {
     progressBar.oninput = () => {
+      if (!hasFiniteDuration() || isLiveItem()) return;
       state.isUserSeeking = true;
-      if (globalAudio.duration) {
-        const seekTime = (progressBar.value / 100) * globalAudio.duration;
-        if (currentTimeSpan) currentTimeSpan.innerText = formatTime(seekTime);
-      }
+      const seekTime = (progressBar.value / 100) * globalAudio.duration;
+      if (currentTimeSpan) currentTimeSpan.textContent = formatTime(seekTime);
     };
 
     progressBar.onchange = () => {
-      if (globalAudio.duration) {
+      if (hasFiniteDuration() && !isLiveItem()) {
         globalAudio.currentTime = (progressBar.value / 100) * globalAudio.duration;
-        if (state.selectedItem?.title && !state.selectedItem.isRadio) {
+        if (state.selectedItem?.title) {
           const key = state.selectedItem.id || state.selectedItem.title;
           saveProgressToFirestore(key, state.selectedItem);
         }

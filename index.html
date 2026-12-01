@@ -5,22 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070b1e" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tale Norge" />
   
-  <title>Tale</title>
-  <meta name="description" content="Lytt til taler, undervisning og podkaster på Tale." />
+  <title>Tale Norge</title>
+  <meta name="description" content="Hør norske podkaster, NRK- og lokalradio." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://2000716.github.io/Tale/index.html" />
 
-  <link rel="manifest" href="manifest.json">
+  <!-- Deling på SMS, Messenger, Facebook og sosiale medier -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Tale Norge" />
+  <meta property="og:title" content="Tale Norge" />
+  <meta property="og:description" content="Norske podkaster og radio samlet på ett sted." />
+  <meta property="og:url" content="https://2000716.github.io/Tale/index.html" />
+  <meta property="og:image" content="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214936/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_hego3o.jpg" />
+
+  <!-- Hjelper Google med å knytte merkevaren Tale til siden -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Tale Norge",
+    "alternateName": ["Tale", "Tale Norge", "Tale Podkast"],
+    "url": "https://2000716.github.io/Tale/index.html",
+    "applicationCategory": "EntertainmentApplication",
+    "operatingSystem": "Web, iOS, Android"
+  }
+  </script>
+
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" />
+  <link rel="apple-touch-icon" href="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214936/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_hego3o.jpg" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/details.css" />
-  <link rel="stylesheet" href="css/navigation.css">
-  <link rel="stylesheet" href="css/main-content.css">
-  <link rel="stylesheet" href="css/overlays.css">
+  <link rel="stylesheet" href="css/navigation.css" />
+  <link rel="stylesheet" href="css/main-content.css" />
+  <link rel="stylesheet" href="css/overlays.css" />
   <link rel="stylesheet" href="css/player.css" />
   <link rel="stylesheet" href="css/radio.css" />
 </head>
@@ -311,7 +337,7 @@
       </div>
     </div>
     
-    <div id="fullscreen-player" class="modal">
+<div id="fullscreen-player" class="modal">
       <div class="drag-handle"></div>
       <div class="player-full-content">
         <div id="full-cover-container"></div>
@@ -320,14 +346,20 @@
 
         <div class="progress-container">
           <span id="current-time">0:00</span>
-          <input type="range" id="progress-bar" value="0" min="0" max="100">
+          <input type="range" id="progress-bar" value="0" min="0" max="100" aria-label="Fremdrift">
           <span id="total-time">0:00</span>
         </div>
 
         <div class="full-controls">
-          <button id="skip-back-btn" class="skip-btn" title="-15 sekunder"><i class="fa-solid fa-rotate-left"></i> 15s</button>
-          <button id="full-play-btn" class="main-play-btn"><i class="fa-solid fa-play"></i></button>
-          <button id="skip-forward-btn" class="skip-btn" title="+15 sekunder">15s <i class="fa-solid fa-rotate-right"></i></button>
+          <button id="skip-back-btn" class="skip-btn" title="-15 sekunder" aria-label="Spol 15 sekunder tilbake">
+            <i class="fa-solid fa-rotate-left"></i> 15s
+          </button>
+          <button id="full-play-btn" class="main-play-btn" aria-label="Spill eller pause">
+            <i class="fa-solid fa-play"></i>
+          </button>
+          <button id="skip-forward-btn" class="skip-btn" title="+15 sekunder" aria-label="Spol 15 sekunder frem">
+            15s <i class="fa-solid fa-rotate-right"></i>
+          </button>
         </div>
 
         <div class="extra-controls">
@@ -340,7 +372,7 @@
             <span id="sleep-label">Av</span>
           </button>
 
-          <button id="more-options-btn" class="extra-btn" title="Mer informasjon">
+          <button id="more-options-btn" class="extra-btn" title="Mer informasjon og kø">
             <i class="fa-solid fa-ellipsis"></i>
           </button>
         </div>
@@ -351,7 +383,7 @@
       <div class="sleep-modal-content">
         <div class="sleep-modal-header">
           <span>Velg søvntimer</span>
-          <button id="close-sleep-modal" class="close-modal-btn">&times;</button>
+          <button id="close-sleep-modal" class="close-modal-btn" aria-label="Lukk">&times;</button>
         </div>
         <div class="wheel-container">
           <div class="wheel-highlight"></div>
@@ -380,13 +412,18 @@
         <div class="sheet-body">
           <button id="opt-about-btn" class="sheet-option">
             <i class="fa-solid fa-circle-info"></i>
-            <span>Om dette sporet</span>
+            <span>Om denne podkasten / sporet</span>
           </button>
           <button id="opt-share-btn" class="sheet-option">
             <i class="fa-solid fa-share-nodes"></i>
             <span>Del dette sporet</span>
           </button>
+          <button id="opt-play-next-btn" class="sheet-option" style="display: none;">
+            <i class="fa-solid fa-forward-step"></i>
+            <span>Spill neste i køen</span>
+          </button>
         </div>
+        <div id="player-queue-section" class="queue-section" style="display: none;"></div>
       </div>
     </div>
 

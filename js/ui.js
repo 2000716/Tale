@@ -14,6 +14,7 @@ export function updateBottomNavVisibility() {
   const isOverlayActive = isDetailsActive || isFullPlayerActive;
 
   if (topBar) topBar.style.display = isOverlayActive ? "none" : "flex";
+
   if (bottomNav) {
     bottomNav.classList.toggle("is-hidden", isOverlayActive);
     bottomNav.setAttribute("aria-hidden", String(isOverlayActive));
@@ -63,8 +64,15 @@ function activatePage(pageId) {
     (FEATURES.audiobooks || pageId !== "audiobooks") ? pageId : "home";
 
   document.querySelectorAll(".page").forEach(page => page.classList.toggle("active", page.id === safePageId));
-  document.querySelectorAll(".nav-btn").forEach(button => {
-    button.classList.toggle("active", button.dataset.target === safePageId);
+  document.querySelectorAll(".nav-btn, .tale-nav-btn").forEach(button => {
+    const target = button.dataset.page || button.dataset.target;
+    const isMatch = target === safePageId;
+    button.classList.toggle("active", isMatch);
+    if (isMatch) {
+      button.setAttribute("aria-current", "page");
+    } else {
+      button.removeAttribute("aria-current");
+    }
   });
   localStorage.setItem("lastActivePage", safePageId);
   updatePageContext(safePageId);
@@ -175,7 +183,6 @@ window.toggleReadMore = function() {
   btn.textContent = box.classList.contains('expanded') ? 'Se mindre' : 'Se mer';
 };
 
-// Automatisk oppfølging av mobil/nettleser sin tilbake-knapp
 window.addEventListener("popstate", event => {
   const fullPlayer = document.getElementById("fullscreen-player");
   const detailsPage = document.getElementById("details-page");

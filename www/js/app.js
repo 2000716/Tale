@@ -1061,13 +1061,17 @@ function setupEventListeners() {
     if (card) {
       const item = extractCardItemData(card);
 
-      if (item && isPlayableAudioUrl(item.audioUrl)) {
+      if (card.classList.contains("new-episode-card") && item && isPlayableAudioUrl(item.audioUrl)) {
         playAudioTrack(
           item.audioUrl,
           item.title,
           item.sub || item.author || item.publisher || '',
           item.coverUrl || item.cover || ''
         );
+      } else if (item && (item.type || "podcast") === "podcast") {
+        openDetailsView(item);
+      } else if (item && isPlayableAudioUrl(item.audioUrl)) {
+        playAudioTrack(item.audioUrl, item.title, item.sub || item.author || item.publisher || '', item.coverUrl || item.cover || '');
       } else {
         openDetailsView(item);
       }
