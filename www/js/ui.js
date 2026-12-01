@@ -2,6 +2,8 @@ import { state } from "./state.js";
 import { FEATURES } from "./features.js";
 
 let dockScrollInitialized = false;
+let manuallyExpanded = false;
+let previousScrollY = window.scrollY;
 
 export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
@@ -101,17 +103,20 @@ function updateDockScrollState() {
 
   const hasLoadedAudio = Boolean(state.selectedItem?.audioUrl);
   const scrollY = window.scrollY;
-  if (!hasLoadedAudio || scrollY < 10 || scrollY < previousScrollY) {
+  if (!hasLoadedAudio || scrollY < 10) {
+    manuallyExpanded = false;
     dock.classList.remove("is-compact");
-  } else if (scrollY > 40) {
+  } else if (scrollY > previousScrollY) {
+    manuallyExpanded = false;
+    if (scrollY > 40) dock.classList.add("is-compact");
+  } else if (!manuallyExpanded && scrollY > 40) {
     dock.classList.add("is-compact");
   }
   previousScrollY = scrollY;
 }
 
-let previousScrollY = window.scrollY;
-
 export function expandBottomDock() {
+  manuallyExpanded = true;
   document.getElementById("bottom-dock")?.classList.remove("is-compact");
 }
 

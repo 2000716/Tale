@@ -119,13 +119,21 @@
 .profile-btn {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   border: 0;
   padding: 0;
   cursor: pointer;
   background: transparent;
   box-shadow: none;
   flex: 0 0 auto;
-  border-radius: 50%;
+  border-radius: 9999px;
+}
+
+.topbar-user-name {
+  color: var(--text-light);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .profile-btn:focus-visible {
