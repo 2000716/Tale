@@ -2,6 +2,7 @@ import { db } from "./firebase-config.js";
 import { state, globalAudio } from "./state.js";
 import { buildCoverMarkup, formatTime } from "./ui.js";
 import { playSpecificEpisode, openDetailsView } from "./player.js";
+import { FEATURES } from "./features.js";
 import { 
   collection, 
   getDocs, 
@@ -197,7 +198,9 @@ export function renderContinueListening() {
   if (!state.userHistory) state.userHistory = {};
 
   // Filtrer ut eventuelle radio-elementer
-  const items = Object.entries(state.userHistory).filter(([, item]) => !isDirectRadio(item));
+  const items = Object.entries(state.userHistory).filter(([, item]) =>
+    !isDirectRadio(item) && (FEATURES.audiobooks || item.type !== "audiobook")
+  );
 
   if (items.length === 0) {
     section.style.display = "none";

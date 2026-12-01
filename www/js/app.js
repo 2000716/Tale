@@ -1,10 +1,12 @@
 import { db } from "./firebase-config.js";
 import { state, globalAudio } from "./state.js";
-import { showView, switchPage, buildCoverMarkup } from "./ui.js";
+import { showView, switchPage, buildCoverMarkup, setupBottomDockScroll, expandBottomDock } from "./ui.js";
+import { FEATURES } from "./features.js";
 import { initAuth, setAuthMode, handleLogout } from "./auth.js";
 import { openDetailsView, openFullscreenPlayer, closeFullscreenPlayer, togglePlay, setupAudioListeners, playSpecificEpisode, skipTime, isPlayableAudioUrl, getAudioUrl } from "./player.js";
 import { loadUserFavorites, removeUserFavorite } from "./details.js";
 import { fetchPodcastFeed } from "./podcast-feed.js";
+import { fetchApplePodcastEpisodes, searchApplePodcasts } from "./apple-podcasts.js";
 import { collection, query, orderBy, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Karusell-tilstand
@@ -64,6 +66,9 @@ function escapeAttr(str) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const audiobooksPage = document.getElementById("audiobooks");
+  if (audiobooksPage) audiobooksPage.hidden = !FEATURES.audiobooks;
+  setupBottomDockScroll();
   initAuth();
   setupAudioListeners();
   loadWeeklyPodcasts();
@@ -150,7 +155,7 @@ function initHeroCarousel() {
 // ==========================================
 export async function loadWeeklyPodcasts() {
   let weeklyPodcasts = [];
-  const cachedWeekly = localStorage.getItem("tale_weekly_podcasts_v3");
+  const cachedWeekly = localStorage.getItem("tale_weekly_podcasts_v4");
 
   if (cachedWeekly) {
     try {
@@ -175,29 +180,15 @@ export async function loadWeeklyPodcasts() {
           subtitle: podcast['im:artist']?.label || "Populær podkast",
           description: "En av ukens mest populære podkaster i Norge.",
           imageUrl: ([...(podcast['im:image'] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
-          rssUrl: "",
           appleUrl: podcast.link?.attributes?.href || "",
           badge: "Anbefalt denne uken!",
           rank: index + 1
       }));
 
-      // Render direkte fra topplisten. RSS-oppslag skal ikke kunne skjule banneret.
+      // Vis Apple-topplisten før eventuell metadataoppdatering.
       renderHeroBanners(weeklyPodcasts);
 
-      weeklyPodcasts = await Promise.all(weeklyPodcasts.map(async (podcast) => {
-        try {
-          const lookupResponse = await fetch(`https://itunes.apple.com/lookup?id=${encodeURIComponent(podcast.appleId)}&entity=podcast&country=NO`);
-          if (lookupResponse.ok) {
-            const lookupData = await lookupResponse.json();
-            return { ...podcast, rssUrl: lookupData.results?.[0]?.feedUrl || "" };
-          }
-        } catch (lookupError) {
-          console.warn("Kunne ikke hente RSS-feed for ukens podkast:", podcast.title, lookupError);
-        }
-        return podcast;
-      }));
-
-      localStorage.setItem("tale_weekly_podcasts_v3", JSON.stringify({
+      localStorage.setItem("tale_weekly_podcasts_v4", JSON.stringify({
         expiresAt: Date.now() + (6 * 60 * 60 * 1000),
         items: weeklyPodcasts
       }));
@@ -236,7 +227,7 @@ function renderHeroBanners(weeklyPodcasts = []) {
                data-title="${escapeAttr(banner.title || '')}" 
                data-sub="${escapeAttr(banner.subtitle || '')}" 
                data-cover="${escapeAttr(imgUrl)}"
-               data-rss="${escapeAttr(banner.rssUrl || '')}"
+               data-apple-id="${escapeAttr(banner.appleId || '')}"
                data-apple-url="${escapeAttr(banner.appleUrl || '')}">
             <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(banner.title || 'Banner')}">
             <div class="slide-overlay">
@@ -269,12 +260,15 @@ function renderHeroBanners(weeklyPodcasts = []) {
 // 2. LASTE SEKSJONER & INNHOLD
 // ==========================================
 export async function loadContentFromFirestore() {
-  const pages = ["home", "audiobooks", "podcasts", "radio"];
+  const pages = FEATURES.audiobooks
+    ? ["home", "audiobooks", "podcasts", "radio"]
+    : ["home", "podcasts", "radio"];
   try {
     const customPages = (await getDocs(collection(db, "pages"))).docs
       .map(pageDoc => ({ id: pageDoc.id, ...pageDoc.data() }))
       .filter(page => page.visible !== false && page.slug);
     customPages.forEach(page => {
+      if (!FEATURES.audiobooks && page.slug === "audiobooks") return;
       if (pages.includes(page.slug)) return;
       pages.push(page.slug);
       createCustomPageChrome(page);
@@ -327,10 +321,15 @@ export async function loadContentFromFirestore() {
       const pagesArray = Array.isArray(rawPages) ? rawPages : [rawPages];
 
       pagesArray.forEach(pageTarget => {
+        if (!FEATURES.audiobooks && (pageTarget === "audiobooks" || sec.type === "audiobook" || sec.type === "audiobooks")) return;
         const targetContainer = document.getElementById(`${pageTarget}-sections`);
         if (!targetContainer) return;
 
-        pageItemCounts[pageTarget] = (pageItemCounts[pageTarget] || 0) + (sec.items || []).length;
+        const visibleItems = (sec.items || []).filter(item =>
+          FEATURES.audiobooks || String(item.type || "").toLowerCase() !== "audiobook"
+        );
+        if (!FEATURES.audiobooks && !visibleItems.length) return;
+        pageItemCounts[pageTarget] = (pageItemCounts[pageTarget] || 0) + visibleItems.length;
 
         const sectionWrapper = document.createElement("div");
         sectionWrapper.className = "dynamic-section";
@@ -380,14 +379,14 @@ export async function loadContentFromFirestore() {
           `;
         } 
         else if (sec.layout === "featured-banner") {
-          const item = sec.items?.[0] || {};
+          const item = visibleItems[0] || {};
           const title = item.title || sec.title || '';
           const sub = item.sub || item.author || '';
           const cover = item.coverUrl || item.cover || '';
           const audioUrl = item.audioUrl || item.audio || '';
 
           itemsHTML = `
-            <div class="featured-banner-card" data-audio="${escapeAttr(audioUrl)}" data-title="${escapeAttr(title)}" data-sub="${escapeAttr(sub)}" data-cover="${escapeAttr(cover)}">
+            <div class="featured-banner-card" data-audio="${escapeAttr(audioUrl)}" data-apple-id="${escapeAttr(item.appleId || item.collectionId || '')}" data-apple-url="${escapeAttr(item.appleUrl || item.collectionViewUrl || '')}" data-title="${escapeAttr(title)}" data-sub="${escapeAttr(sub)}" data-cover="${escapeAttr(cover)}">
               <img src="${escapeAttr(cover)}" class="featured-cover" alt="${escapeAttr(title)}">
               <div class="featured-info">
                 <span class="featured-tag">UTVALGT</span>
@@ -408,13 +407,12 @@ export async function loadContentFromFirestore() {
             'horizontal-scroll': 'horizontal-scroll'
           };
           const containerClass = layoutClassMap[sec.layout] || 'horizontal-scroll';
-          const sectionItems = sec.items || [];
+          const sectionItems = visibleItems;
           const maxItems = Number(sec.maxItems) > 0 ? Number(sec.maxItems) : sectionItems.length;
 
           sectionItems.forEach((item, index) => {
             const title = item.title || 'Innhold';
             const sub = item.sub || item.author || item.publisher || '';
-            const rssUrl = item.rssUrl || item.rss || '';
             const manualCover = item.coverUrl || item.cover || item.image || '';
             const rawAudioUrl = getAudioUrl(item);
             const audioUrl = isPlayableAudioUrl(rawAudioUrl) ? rawAudioUrl : '';
@@ -423,9 +421,6 @@ export async function loadContentFromFirestore() {
 
             const itemKey = `item_data_${cardId.replace(/[^a-zA-Z0-9]/g, '_')}`;
             const normalizedItem = { ...item, audioUrl };
-            if (!audioUrl && !rssUrl && (type === 'podcast' || type === 'audiobook') && rawAudioUrl) {
-              normalizedItem.rssUrl = rawAudioUrl;
-            }
             window[itemKey] = normalizedItem;
 
             itemsHTML += `
@@ -438,7 +433,8 @@ export async function loadContentFromFirestore() {
                    data-sub="${escapeAttr(sub)}" 
                    data-desc="${escapeAttr(item.desc || item.description || '')}" 
                    data-cover="${escapeAttr(manualCover)}"
-                   data-rss="${escapeAttr(rssUrl)}"
+                   data-apple-id="${escapeAttr(item.appleId || item.collectionId || '')}"
+                   data-apple-url="${escapeAttr(item.appleUrl || item.collectionViewUrl || '')}"
                    data-audio="${escapeAttr(audioUrl)}"
                    data-type="${escapeAttr(type)}">
                 <div class="book-cover" id="cover-${cardId}">
@@ -449,8 +445,8 @@ export async function loadContentFromFirestore() {
               </div>
             `;
 
-            if (rssUrl && !manualCover) {
-              fetchRSSImageData(rssUrl, cardId, title);
+            if (type === 'podcast' && !manualCover) {
+              fetchApplePodcastImageData(normalizedItem, cardId, title);
             }
           });
 
@@ -515,7 +511,7 @@ export async function loadContentFromFirestore() {
 }
 
 async function loadAutomaticPodcastCatalog() {
-  const cacheKey = "tale_automatic_podcasts_v1";
+  const cacheKey = "tale_automatic_podcasts_v2";
   let cachedCategories = [];
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
@@ -549,40 +545,20 @@ async function loadAutomaticPodcastCatalog() {
         title: entry["im:name"]?.label || "Podkast",
         artist: entry["im:artist"]?.label || "",
         cover: ([...(entry["im:image"] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
-        appleUrl: entry.link?.attributes?.href || ""
+        appleUrl: entry.link?.attributes?.href || "",
+        description: entry.summary?.label || ""
       })).filter(item => item.appleId);
 
-      const ids = chartItems.map(item => item.appleId);
-      if (!ids.length) return { ...source, items: [] };
-
-      try {
-        const lookupUrl = `https://itunes.apple.com/lookup?id=${ids.map(encodeURIComponent).join(",")}&entity=podcast&country=${source.country.toUpperCase()}`;
-        const response = await fetch(lookupUrl);
-        if (!response.ok) throw new Error(`Apple Podcasts svarte med ${response.status}`);
-        const data = await response.json();
-        const lookupById = new Map((data.results || []).map(item => [String(item.collectionId), item]));
-        const items = chartItems.map(item => {
-          const details = lookupById.get(String(item.appleId));
-          if (!details?.feedUrl) return null;
-          const cover = details.artworkUrl600 || item.cover;
-          return {
-            id: `automatic_${item.appleId}`,
-            appleId: item.appleId,
-            title: details.collectionName || item.title,
-            sub: details.artistName || item.artist,
-            author: details.artistName || item.artist,
-            cover,
-            coverUrl: cover,
-            rssUrl: details.feedUrl,
-            appleUrl: details.collectionViewUrl || item.appleUrl,
-            type: "podcast"
-          };
-        }).filter(Boolean);
-        return { ...source, items };
-      } catch (error) {
-        console.warn(`Kunne ikke hente RSS-adresser for ${source.title}:`, error);
-        return { ...source, items: [] };
-      }
+      const items = chartItems.map(item => ({
+        ...item,
+        id: `automatic_${item.appleId}`,
+        country: source.country.toUpperCase(),
+        sub: item.artist,
+        author: item.artist,
+        coverUrl: item.cover,
+        type: "podcast"
+      }));
+      return { ...source, items };
     }));
 
     automaticPodcastCategories = categories;
@@ -615,7 +591,7 @@ function renderAutomaticPodcastSections() {
     const itemMarkup = category.items.map((item, index) => {
       const itemKey = `automatic_podcast_${categoryIndex}_${index}`;
       window[itemKey] = item;
-      return `<div class="book-card" data-item-key="${itemKey}" data-title="${escapeAttr(item.title)}" data-rss="${escapeAttr(item.rssUrl)}" data-type="podcast">
+      return `<div class="book-card" data-item-key="${itemKey}" data-title="${escapeAttr(item.title)}" data-apple-id="${escapeAttr(item.appleId)}" data-type="podcast">
         <div class="book-cover">${buildCoverMarkup(item.cover, item.title)}</div>
         <div class="book-title">${escapeAttr(item.title)}</div>
         <div class="book-author">${escapeAttr(item.sub)}</div>
@@ -654,30 +630,32 @@ async function renderNewEpisodesGallery(sectionsList) {
   const podcastItems = sectionsList
     .filter(sectionData => sectionData.visible !== false)
     .flatMap(sectionData => sectionData.items || [])
-    .filter(item => (item.type || 'podcast') === 'podcast' && (item.rssUrl || item.rss));
+    .filter(item => (item.type || 'podcast') === 'podcast');
   automaticPodcastCategories
     .filter(category => category.includeInNewEpisodes)
     .forEach(category => podcastItems.push(...(category.items || [])));
-  const feeds = [...new Map(podcastItems.map(item => [item.rssUrl || item.rss, item])).values()];
+  const podcasts = [...new Map(podcastItems.map(item => [
+    item.appleId || item.collectionId || item.appleUrl || `${item.title}|${item.sub || item.author || ""}`,
+    item
+  ])).values()];
 
-  if (!feeds.length) {
+  if (!podcasts.length) {
     section.hidden = true;
     return;
   }
 
-  const results = await mapWithConcurrency(feeds, 6, async (podcast) => {
-    const rssUrl = podcast.rssUrl || podcast.rss;
+  const results = await mapWithConcurrency(podcasts, 3, async (podcast) => {
     let feedItems = [];
     try {
-      const data = await fetchPodcastFeed(rssUrl);
+      const data = await fetchApplePodcastEpisodes(podcast);
       feedItems = data.items;
     } catch (error) {
-      console.warn('Kunne ikke hente nye podkastepisoder:', error);
+      console.warn('Kunne ikke hente nye podkastepisoder fra Apple Podcasts:', error);
     }
 
     return feedItems.filter(episode => isNewEpisode(episode.pubDate)).map(episode => ({
       ...episode,
-      podcastTitle: podcast.title || podcast.name || 'Podkast',
+      podcastTitle: dataTitle(podcast),
       podcastSub: podcast.sub || podcast.author || podcast.publisher || '',
       podcastCover: podcast.coverUrl || podcast.cover || podcast.image || ''
     }));
@@ -800,18 +778,24 @@ async function renderRadioBanner() {
   radioContainer.prepend(bannerWrapper);
 }
 
-async function fetchRSSImageData(rssUrl, cardId, title) {
+function dataTitle(podcast) {
+  return podcast.title || podcast.name || podcast.collectionName || "Podkast";
+}
+
+async function fetchApplePodcastImageData(podcast, cardId, title) {
   try {
-    const data = await fetchPodcastFeed(rssUrl);
+    const data = await fetchApplePodcastEpisodes(podcast);
     const imageUrl = data.feed?.image || data.items?.[0]?.thumbnail || data.items?.[0]?.enclosure?.thumbnail || "";
     if (imageUrl) {
       const cardContainer = document.getElementById(cardId);
       const coverContainer = document.getElementById(`cover-${cardId}`);
       if (coverContainer) coverContainer.innerHTML = buildCoverMarkup(imageUrl, title);
       if (cardContainer) cardContainer.dataset.cover = imageUrl;
+      podcast.cover = imageUrl;
+      podcast.coverUrl = imageUrl;
     }
   } catch (err) {
-    console.warn("Kunne ikke hente RSS-bilde for:", rssUrl, err);
+    console.warn("Kunne ikke hente podkastbilde fra Apple Podcasts:", title, err);
   }
 }
 
@@ -854,20 +838,15 @@ async function executeAppSearch(term) {
   }
 
   resultsContainer.classList.add("active");
-  resultsContainer.innerHTML = `<h2>Søkeresultater for "${escapeAttr(term)}"</h2><div class="dynamic-container"><p class="loading-episodes">Søker i podkaster og lydbøker...</p></div>`;
+  resultsContainer.innerHTML = `<h2>Søkeresultater for "${escapeAttr(term)}"</h2><div class="dynamic-container"><p class="loading-episodes">Søker i podkaster...</p></div>`;
 
   document.querySelectorAll("main > section:not(#search-results-page)").forEach(sec => sec.style.display = "none");
 
   try {
-    const podcastRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=podcast&country=NO&limit=20`);
-    let podcasts = [];
-    if (podcastRes.ok) {
-      const data = await podcastRes.json();
-      podcasts = data.results || [];
-    }
+    const podcasts = await searchApplePodcasts(term, { country: "NO", limit: 20 });
 
     const filteredPodcasts = podcasts.filter(item => {
-      const title = (item.trackName || item.collectionName || '').toLowerCase();
+      const title = (item.collectionName || item.trackName || '').toLowerCase();
       const artist = (item.artistName || '').toLowerCase();
       return !title.includes('radio') && !artist.includes('radio');
     });
@@ -880,21 +859,36 @@ async function executeAppSearch(term) {
       let gridHTML = "";
 
       filteredPodcasts.forEach((podcast, index) => {
-        const title = podcast.trackName || podcast.collectionName;
+        const title = podcast.collectionName || podcast.trackName;
         const sub = podcast.artistName || "Podkast";
         const cover = podcast.artworkUrl600 || podcast.artworkUrl100;
-        const feedUrl = podcast.feedUrl || "";
         const cardId = `search-podcast-card-${index}`;
+        const itemKey = `apple_search_podcast_${podcast.collectionId}`;
+        window[itemKey] = {
+          id: String(podcast.collectionId),
+          appleId: String(podcast.collectionId),
+          appleUrl: podcast.collectionViewUrl || "",
+          title,
+          sub,
+          author: sub,
+          cover,
+          coverUrl: cover,
+          description: podcast.description || "",
+          category: podcast.primaryGenreName || "",
+          type: "podcast"
+        };
 
         gridHTML += `
           <div class="book-card search-result-item" 
                id="${cardId}"
-               data-id="${cardId}"
+               data-item-key="${itemKey}"
+               data-id="${escapeAttr(podcast.collectionId)}"
+               data-apple-id="${escapeAttr(podcast.collectionId)}"
+               data-apple-url="${escapeAttr(podcast.collectionViewUrl || '')}"
                data-title="${escapeAttr(title)}" 
                data-sub="${escapeAttr(sub)}" 
-               data-desc="Hentet via Apple Podcast API" 
+               data-desc="${escapeAttr(podcast.description || '')}" 
                data-cover="${escapeAttr(cover)}"
-               data-rss="${escapeAttr(feedUrl)}"
                data-type="podcast"
                data-audio="">
             <div class="book-cover">${buildCoverMarkup(cover, title)}</div>
@@ -935,10 +929,12 @@ function extractCardItemData(card) {
     author: card.dataset.sub || '',
     desc: card.dataset.desc || '',
     description: card.dataset.desc || '',
+    appleId: card.dataset.appleId || '',
+    collectionId: card.dataset.appleId || '',
+    appleUrl: card.dataset.appleUrl || '',
     cover: card.dataset.cover || '',
     coverUrl: card.dataset.cover || '',
     image: card.dataset.cover || '',
-    rssUrl: card.dataset.rss || '',
     audioUrl: card.dataset.audio || '',
     streamUrl: card.dataset.audio || '',
     type: card.dataset.type || 'podcast'
@@ -962,6 +958,9 @@ function setupEventListeners() {
         list.innerHTML = '<p class="account-empty">Henter favoritter...</p>';
         try {
           accountFavorites = await loadUserFavorites();
+          if (!FEATURES.audiobooks) {
+            accountFavorites = accountFavorites.filter(item => item.type !== "audiobook");
+          }
           renderAccountFavorites();
         } catch (error) {
           console.error("Kunne ikke hente favoritter:", error);
@@ -1001,19 +1000,19 @@ function setupEventListeners() {
       const title = slide.dataset.title || "Tale Highlight";
       const sub = slide.dataset.sub || "";
       const cover = slide.dataset.cover || "";
-      const rssUrl = slide.dataset.rss || "";
+      const appleId = slide.dataset.appleId || "";
 
       if (audioUrl) {
         playAudioTrack(audioUrl, title, sub, cover);
-      } else if (rssUrl) {
+      } else if (appleId) {
         openDetailsView({
-          id: slide.dataset.id || title,
+          id: appleId || slide.dataset.id || title,
+          appleId,
           title,
           sub,
           subtitle: sub,
           cover,
           coverUrl: cover,
-          rssUrl,
           appleUrl: slide.dataset.appleUrl || "",
           type: "podcast",
           description: "En av ukens mest populære podkaster i Norge."
@@ -1051,7 +1050,7 @@ function setupEventListeners() {
           item.coverUrl || item.cover || '',
           item.currentTime || 0
         );
-      } else if (item && (item.rssUrl || item.id)) {
+      } else if (item && (item.appleId || item.id)) {
         openDetailsView(item);
       }
       return;
@@ -1105,6 +1104,7 @@ function setupEventListeners() {
     const navBtn = e.target.closest(".nav-btn");
     if (navBtn) {
       removeSearchResultsView();
+      expandBottomDock();
       switchPage(navBtn.dataset.target);
       return;
     }
@@ -1112,13 +1112,6 @@ function setupEventListeners() {
     const accBtn = e.target.closest("#nav-account-btn");
     if (accBtn) {
       switchPage("account");
-      return;
-    }
-
-    const homeLogoBtn = e.target.closest("#nav-home-logo-btn");
-    if (homeLogoBtn) {
-      removeSearchResultsView();
-      switchPage("home");
       return;
     }
 

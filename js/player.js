@@ -1,5 +1,5 @@
 import { state, globalAudio } from "./state.js";
-import { buildCoverMarkup, updateUrlHash, updateBottomNavVisibility, formatTime, updatePlayIcons, switchPage, rememberPlayerReturnPage } from "./ui.js";
+import { buildCoverMarkup, updateUrlHash, updateBottomNavVisibility, formatTime, updatePlayIcons, switchPage, rememberPlayerReturnPage, expandBottomDock } from "./ui.js";
 import { saveProgressToFirestore, removeFromFirestoreHistory, updateDetailPlayButtonState } from "./history.js";
 import { openDetailsPage } from "./details.js";
 import { shareContent } from "./content-actions.js";
@@ -348,6 +348,7 @@ export function closeFullscreenPlayer({ restorePreviousPage = true } = {}) {
 
   const isPlayerRoute = history.state?.route === "fullscreen-player" || window.location.hash === "#fullscreen-player";
   if (restorePreviousPage && isPlayerRoute && history.length > 1) {
+    expandBottomDock();
     history.back();
     return;
   }
@@ -366,6 +367,7 @@ export function closeFullscreenPlayer({ restorePreviousPage = true } = {}) {
     switchPage(returnPage, { replaceHistory: true });
   }
 
+  expandBottomDock();
   updateBottomNavVisibility();
 }
 

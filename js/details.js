@@ -4,7 +4,8 @@ import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
 import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import { shareContent, showActionToast } from './content-actions.js';
-import { fetchPodcastFeed, getCachedPodcastFeed } from './podcast-feed.js';
+import { FEATURES } from './features.js';
+import { fetchApplePodcastEpisodes } from './apple-podcasts.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -55,6 +56,10 @@ const loadMoreBtn = document.getElementById('load-more-episodes-btn');
  */
 export async function openDetailsPage(item) {
   if (!item) return;
+  const contentType = item.type || (
+    item.appleId || item.collectionId || item.appleUrl ? 'podcast' : 'audiobook'
+  );
+  if (!FEATURES.audiobooks && contentType === 'audiobook') return;
 
   const requestId = ++detailsRequestId;
   if (detailsPage && !detailsPage.classList.contains('active')) {
@@ -66,8 +71,6 @@ export async function openDetailsPage(item) {
   fetchedEpisodes = [];
   fetchedSeasons = [];
   syncFavoriteButton(item);
-
-  const contentType = item.type || (item.rssUrl || item.rss ? 'podcast' : 'audiobook');
 
   if (detailsPage) {
     detailsPage.setAttribute('data-type', contentType);
@@ -84,10 +87,8 @@ export async function openDetailsPage(item) {
   }
 
   const imageUrl = item.cover || item.coverUrl || item.image || item.imageUrl || '';
-  const rssUrl = item.rssUrl || item.rss;
-
   if (sourceLink) {
-    const itemSourceUrl = item.sourceUrl || item.studioUrl || item.website || '';
+    const itemSourceUrl = item.sourceUrl || item.studioUrl || item.website || item.appleUrl || '';
     sourceLink.hidden = !itemSourceUrl;
     if (itemSourceUrl) sourceLink.href = itemSourceUrl;
     else sourceLink.removeAttribute('href');
@@ -126,28 +127,23 @@ export async function openDetailsPage(item) {
   }
   renderRecommendations(item);
 
-  if (rssUrl && contentType !== 'radio') {
-    const cachedFeed = getCachedPodcastFeed(rssUrl);
-    if (cachedFeed) {
-      applyPodcastFeed(cachedFeed, item, imageUrl);
-    }
-
+  if (contentType === 'podcast') {
     setupContentTypeUI(item, contentType);
-    if (!cachedFeed && episodeList) {
+    if (episodeList) {
       episodeList.innerHTML = `<div class="loading-episodes">Henter episoder og informasjon...</div>`;
       if (badgeEpisodes) badgeEpisodes.textContent = 'Henter episoder...';
     }
 
-    fetchPodcastFeed(rssUrl).then(feedData => {
+    fetchApplePodcastEpisodes(item).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
       setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
-      console.error('Kunne ikke hente podkast-feed:', error);
+      console.error('Kunne ikke hente podkast fra Apple Podcasts:', error);
       if (episodeList && fetchedEpisodes.length === 0) {
-        episodeList.innerHTML = `<div class="loading-episodes">Kunne ikke laste episoder.<br><button class="btn-secondary" type="button" data-retry-podcast-feed>Prøv på nytt</button></div>`;
-        episodeList.querySelector('[data-retry-podcast-feed]')?.addEventListener('click', () => {
+        episodeList.innerHTML = `<div class="loading-episodes">Kunne ikke laste episoder fra Apple Podcasts.<br><button class="btn-secondary" type="button" data-retry-apple-podcast>Prøv på nytt</button></div>`;
+        episodeList.querySelector('[data-retry-apple-podcast]')?.addEventListener('click', () => {
           openDetailsPage(item);
         });
         if (badgeEpisodes) badgeEpisodes.textContent = 'Episoder utilgjengelige';
@@ -157,8 +153,8 @@ export async function openDetailsPage(item) {
   }
 
   // 2. Håndtering basert på type (Radio vs RSS vs Lokale episoder)
-  if (contentType === 'radio' || !rssUrl) {
-    // Direkteinnhold / Radio / Lydbok uten RSS
+  if (contentType !== 'podcast') {
+    // Direkteinnhold / Radio / Lydbok uten podkast-episoder fra Apple
     if (item.episodes && Array.isArray(item.episodes)) {
       fetchedEpisodes = item.episodes;
     } else if (item.chapters && Array.isArray(item.chapters)) {
@@ -196,19 +192,17 @@ export async function openDetailsPage(item) {
 }
 
 function applyPodcastFeed(data, item, imageUrl) {
-  const rssFeedDescription = data.feed?.description || data.feed?.summary || '';
-  if (rssFeedDescription && descEl) {
-    descEl.innerHTML = cleanHTML(rssFeedDescription);
+  const appleDescription = data.feed?.description || data.feed?.summary || '';
+  if (appleDescription && descEl) {
+    descEl.innerHTML = cleanHTML(appleDescription);
   }
 
   const feedTitle = typeof data.feed?.title === 'string' ? data.feed.title.trim() : '';
-  if (!(item.title || item.name) && feedTitle && titleEl) titleEl.textContent = feedTitle;
+  if (feedTitle && titleEl) titleEl.textContent = feedTitle;
   const feedAuthor = data.feed?.author || data.feed?.owner || '';
-  if (!(item.sub || item.subtitle || item.author || item.publisher || item.host) && feedAuthor && subEl) {
-    subEl.textContent = feedAuthor;
-  }
+  if (feedAuthor && subEl) subEl.textContent = feedAuthor;
   const feedImage = data.feed?.image || '';
-  if (!imageUrl && feedImage && coverContainer) {
+  if (feedImage && coverContainer) {
     coverContainer.innerHTML = `<img src="${escapeAttr(feedImage)}" alt="${escapeAttr(feedTitle || item.title || 'Podkast')}" class="details-cover-img" onerror="this.style.display='none'">`;
   }
 
@@ -287,7 +281,9 @@ function renderRecommendations(item) {
   const candidates = [...explicit, ...related]
     .map(candidate => typeof candidate === 'string' ? { title: candidate } : candidate)
     .filter((candidate, index, list) =>
-      candidate?.title && list.findIndex(other => other.title === candidate.title) === index
+      candidate?.title &&
+      (FEATURES.audiobooks || candidate.type !== 'audiobook') &&
+      list.findIndex(other => other.title === candidate.title) === index
     )
     .slice(0, 6);
 
@@ -577,8 +573,13 @@ if (likeBtn) {
           sub: currentItem.sub || currentItem.subtitle || currentItem.author || currentItem.publisher || '',
           cover: currentItem.cover || currentItem.coverUrl || currentItem.image || currentItem.imageUrl || '',
           desc: currentItem.desc || currentItem.description || currentItem.summary || '',
-          type: currentItem.type || (currentItem.rssUrl || currentItem.rss ? 'podcast' : 'audiobook'),
-          rssUrl: currentItem.rssUrl || currentItem.rss || '',
+          type: currentItem.type || (
+            currentItem.appleId || currentItem.collectionId || currentItem.appleUrl
+              ? 'podcast'
+              : 'audiobook'
+          ),
+          appleId: currentItem.appleId || currentItem.collectionId || '',
+          appleUrl: currentItem.appleUrl || '',
           sourceUrl: currentItem.sourceUrl || currentItem.studioUrl || currentItem.website || '',
           audioUrl: getAudioUrl(currentItem)
         });

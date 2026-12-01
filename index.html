@@ -32,7 +32,7 @@
     <div class="landing-hero">
       <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" alt="Tale Logo" class="landing-logo">
       <h1>Ubegrenset lytting på Tale</h1>
-      <p>Tusenvis av lydbøker, podkaster og radio – samlet på en plass.</p>
+      <p>Podkaster og radio – samlet på en plass.</p>
       <div class="landing-actions">
         <button id="go-to-login-btn" class="btn-primary">Logg inn</button>
         <button id="go-to-register-btn" class="btn-secondary">Opprett ny konto</button>
@@ -89,21 +89,21 @@
     
     <header class="top-bar">
       <div class="top-bar-main">
-        <button id="nav-home-logo-btn" class="logo-btn" aria-label="Gå til Hjem">
+        <div class="brand-context">
           <div class="logo-container">
-            <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" alt="Tale Logo" class="logo-img">
+            <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1789214311/Tale_Logo_Hvite_edited_edited_edited_edited_edited_edited_edited_edited_rnsrsa.png" alt="Tale" class="logo-img">
           </div>
-        </button>
-        <div class="profile-btn" id="nav-account-btn">
-          <span class="profile-avatar" id="user-avatar">M</span>
-          <span class="profile-name" id="topbar-user-name">Min Konto</span>
+          <span id="topbar-context" class="topbar-context" hidden></span>
         </div>
+        <button type="button" class="profile-btn" id="nav-account-btn" aria-label="Åpne Mitt bibliotek">
+          <span class="profile-avatar" id="user-avatar">M</span>
+        </button>
       </div>
 
       <div class="search-container">
         <div class="search-input-wrapper">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
-          <input type="text" id="global-search-input" placeholder="Søk etter podkaster, bøker, episoder..." autocomplete="off">
+          <input type="text" id="global-search-input" placeholder="Søk etter podkaster og episoder..." autocomplete="off">
           <button type="button" id="clear-search-btn" class="search-clear-btn" aria-label="Tøm søk" hidden>
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
@@ -138,7 +138,7 @@
         <div id="home-sections" class="dynamic-container"></div>
       </section>
 
-      <section id="audiobooks" class="page">
+      <section id="audiobooks" class="page" data-feature="audiobooks" hidden>
         <div class="page-intro">
           <span class="page-kicker">Bibliotek</span>
           <h1>Lydbøker</h1>
@@ -380,7 +380,7 @@
         <div class="sheet-body">
           <button id="opt-about-btn" class="sheet-option">
             <i class="fa-solid fa-circle-info"></i>
-            <span>Om denne boken / sporet</span>
+            <span>Om dette sporet</span>
           </button>
           <button id="opt-share-btn" class="sheet-option">
             <i class="fa-solid fa-share-nodes"></i>
@@ -390,35 +390,42 @@
       </div>
     </div>
 
-    <div class="player hidden" id="audio-player-bar">
-      <div class="player-left" id="open-full-player">
-        <div id="mini-cover-container"></div>
-        <div class="player-info">
-          <span id="mini-player-title" class="player-title">Ingen spilles</span>
-          <span id="mini-player-sub" class="player-sub">Velg tittel</span>
+    <div id="bottom-dock" class="bottom-dock">
+      <nav class="bottom-bar" aria-label="Hovedmeny">
+        <button class="nav-btn active" data-target="home">
+          <i class="fa-solid fa-house" aria-hidden="true"></i>
+          <span class="nav-text">Hjem</span>
+        </button>
+
+        <button class="nav-btn" data-target="podcasts">
+          <i class="fa-solid fa-microphone" aria-hidden="true"></i>
+          <span class="nav-text">Podkaster</span>
+        </button>
+
+        <button class="nav-btn" data-target="radio">
+          <i class="fa-solid fa-signal" aria-hidden="true"></i>
+          <span class="nav-text">Direkte</span>
+        </button>
+
+        <button class="nav-btn" data-target="account">
+          <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
+          <span class="nav-text">Mitt bibliotek</span>
+        </button>
+      </nav>
+
+      <div class="player hidden" id="audio-player-bar">
+        <div class="player-left" id="open-full-player">
+          <div id="mini-cover-container"></div>
+          <div class="player-info">
+            <span id="mini-player-title" class="player-title">Ingen spilles</span>
+            <span id="mini-player-sub" class="player-sub">Velg tittel</span>
+          </div>
+        </div>
+        <div class="player-controls">
+          <button id="mini-play-btn" class="icon-play-btn" aria-label="Spill av"><i class="fa-solid fa-play"></i></button>
         </div>
       </div>
-      <div class="player-controls">
-        <button id="mini-play-btn" class="icon-play-btn"><i class="fa-solid fa-play"></i></button>
-      </div>
     </div>
-
-    <nav class="bottom-bar">
-      <button class="nav-btn active" data-target="audiobooks">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787433160/sound-waves_h7acze.png" alt="Lydbøker" class="nav-icon-png" />
-        <span class="nav-text">Lydbøker</span>
-      </button>
-
-      <button class="nav-btn" data-target="podcasts">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787433160/microphone_lygzod.png" alt="Podkaster" class="nav-icon-png" />
-        <span class="nav-text">Podkaster</span>
-      </button>
-
-      <button class="nav-btn" data-target="radio">
-        <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787433160/antenna_j01lem.png" alt="Radio" class="nav-icon-png" />
-        <span class="nav-text">Radio</span>
-      </button>
-    </nav>
 
   </div>
 

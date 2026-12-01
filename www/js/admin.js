@@ -617,6 +617,9 @@ function setupBannerForm() {
   const resetEditor = () => {
     form.reset();
     document.getElementById("banner-edit-id").value = "";
+    const appleIdInput = document.getElementById("banner-apple-id");
+    appleIdInput.value = "";
+    appleIdInput.dataset.title = "";
     document.getElementById("banner-submit-btn").innerHTML = '<i class="fa-solid fa-rectangle-ad"></i> Publisere Banner';
     document.getElementById("cancel-banner-edit-btn")?.classList.add("hidden");
   };
@@ -631,11 +634,17 @@ function setupBannerForm() {
     const description = document.getElementById("banner-desc").value.trim();
     const imageUrl = document.getElementById("banner-img").value.trim();
     const audioUrl = document.getElementById("banner-audio").value.trim();
+    const appleId = document.getElementById("banner-apple-id").value.trim();
     const page = document.getElementById("banner-page").value;
     const type = document.getElementById("banner-type").value;
     const badge = document.getElementById("banner-badge").value.trim();
     const visible = document.getElementById("banner-visible").checked;
     const editId = document.getElementById("banner-edit-id").value;
+
+    if (!appleId && !audioUrl) {
+      alert("Velg en Apple-podkast eller legg inn en lydadresse.");
+      return;
+    }
 
     const bannerPayload = {
       title,
@@ -643,6 +652,7 @@ function setupBannerForm() {
       description,
       imageUrl,
       audioUrl,
+      appleId,
       page,
       targetPage: page,
       type,
@@ -677,6 +687,9 @@ function openBannerEditor(banner) {
   document.getElementById("banner-desc").value = banner.description || "";
   document.getElementById("banner-img").value = banner.imageUrl || "";
   document.getElementById("banner-audio").value = banner.audioUrl || "";
+  const appleIdInput = document.getElementById("banner-apple-id");
+  appleIdInput.value = banner.appleId || "";
+  appleIdInput.dataset.title = banner.appleId ? (banner.title || "") : "";
   document.getElementById("banner-page").value = banner.page || "home";
   document.getElementById("banner-type").value = banner.type || "audiobook";
   document.getElementById("banner-badge").value = banner.badge || "";
@@ -692,6 +705,13 @@ function openBannerEditor(banner) {
 function setupBannerApiSearch() {
   const searchBtn = document.getElementById("banner-api-search-btn");
   const searchInput = document.getElementById("banner-api-input");
+  const appleIdInput = document.getElementById("banner-apple-id");
+  document.getElementById("banner-title").addEventListener("input", event => {
+    if (appleIdInput.dataset.title && event.target.value.trim() !== appleIdInput.dataset.title) {
+      appleIdInput.value = "";
+      appleIdInput.dataset.title = "";
+    }
+  });
 
   if (searchBtn) {
     searchBtn.addEventListener("click", () => executeBannerApiSearch());
@@ -757,7 +777,7 @@ function renderBannerApiResults(items, type) {
       title = item.trackName || item.collectionName || 'Ukjent Podkast';
       subtitle = item.artistName || 'Podkast';
       cover = item.artworkUrl600 || item.artworkUrl100 || '';
-      audio = item.feedUrl || '';
+      audio = '';
       desc = `Populær podkast av ${subtitle}. Stream nyeste episoder nå på Tale.`;
     } else {
       title = item.name || 'Radiokanal';
@@ -784,6 +804,8 @@ function renderBannerApiResults(items, type) {
       document.getElementById("banner-desc").value = desc;
       document.getElementById("banner-img").value = cover;
       document.getElementById("banner-audio").value = audio;
+      appleIdInput.value = type === "podcast" ? item.collectionId || "" : "";
+      appleIdInput.dataset.title = appleIdInput.value ? title : "";
       
       if (type === "radio") {
         document.getElementById("banner-page").value = "radio";
@@ -940,12 +962,14 @@ function renderApiResults(items, type) {
     card.style.cssText = "background: var(--input-bg); padding: 12px; border-radius: 6px; display: flex; flex-direction: column; justify-content: space-between;";
 
     let title = "", subtitle = "", cover = "", audio = "", itemType = type;
+    let appleId = "", appleUrl = "";
 
     if (type === "podcast") {
       title = item.trackName || item.collectionName || "Ukjent Podkast";
       subtitle = item.artistName || "Podkast";
       cover = item.artworkUrl600 || item.artworkUrl100 || "";
-      audio = item.feedUrl || "";
+      appleId = item.collectionId || "";
+      appleUrl = item.collectionViewUrl || "";
     } else if (type === "radio") {
       title = item.name || "Radiokanal";
       subtitle = item.country || "Radio";
@@ -981,7 +1005,8 @@ function renderApiResults(items, type) {
         subtitle,
         author: subtitle,
         cover,
-        rssUrl: type === "podcast" ? audio : "",
+        appleId: type === "podcast" ? appleId : "",
+        appleUrl: type === "podcast" ? appleUrl : "",
         audioUrl: type === "audiobook" ? "" : (type === "radio" ? audio : ""),
         type: itemType,
         archiveIdentifier: type === "audiobook" ? item.identifier : "",

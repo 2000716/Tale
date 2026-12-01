@@ -119,32 +119,26 @@
 .profile-btn {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
   border: 0;
   padding: 0;
   cursor: pointer;
-  color: var(--accent-blue);
-  font-size: 0.8rem;
   background: transparent;
   box-shadow: none;
-  max-width: 48%;
-  min-width: 0;
+  flex: 0 0 auto;
+  border-radius: 50%;
 }
 
-.profile-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.92rem;
-  font-weight: 700;
+.profile-btn:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
 }
 
 .profile-avatar {
   background: transparent;
   color: var(--accent-blue);
   border-radius: 50%;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   overflow: hidden;
   flex: 0 0 auto;
   display: flex;
@@ -214,6 +208,10 @@
   display: none;
 }
 
+.page[data-feature="audiobooks"][hidden] {
+  display: none !important;
+}
+
 .search-clear-btn:hover,
 .search-clear-btn:focus-visible {
   color: #fff;
@@ -247,81 +245,157 @@ main > section,
   color: var(--text-muted);
 }
 
-/* Bunnmeny - Rent oppsett for PNG uten bakgrunnsfarge */
-.bottom-bar {
+/* Meny og minispiller ligger som to stablede piller i samme dock */
+.bottom-dock {
   position: fixed;
-  bottom: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
-  height: var(--bottom-nav-height, calc(72px + env(safe-area-inset-bottom)));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: var(--bar-bg);
+  width: min(calc(100% - 24px), 400px);
   display: flex;
-  justify-content: space-around;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   z-index: 1200;
-  border-top: 1px solid var(--bar-border);
-  box-shadow: none;
+  gap: 8px;
+  pointer-events: none;
+  transition: gap 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.bottom-dock > * {
+  pointer-events: auto;
+}
+
+.bottom-dock > .player {
+  order: 1;
+}
+
+.bottom-dock > .bottom-bar {
+  order: 2;
+}
+
+.bottom-bar {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 64px;
+  padding: 7px;
+  background: rgba(11, 17, 44, 0.84);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.26);
   box-sizing: border-box;
+  transition: flex-basis 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 }
 
 .bottom-bar .nav-btn {
-  background: transparent !important;
+  background: transparent;
   border: none;
   color: var(--text-muted);
   display: flex;
-  flex-direction: column; /* Ikon øverst, tekst under */
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   flex: 1 1 0;
   min-width: 0;
-  padding: 4px 8px;
-  gap: 5px;
+  height: 46px;
+  padding: 4px 3px;
+  gap: 4px;
   cursor: pointer;
-  transition: color 0.2s ease, transform 0.1s ease;
+  transition: color 0.2s ease, transform 0.1s ease, flex-basis 0.35s ease, opacity 0.25s ease;
+  border-radius: 9999px;
 }
 
-/* Ren bildekontroll: Nullstiller masker og bakgrunner */
-.bottom-bar img.nav-icon-png {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  background: transparent !important;
-  background-color: transparent !important;
-  -webkit-mask: none !important;
-  mask: none !important;
-  filter: brightness(0) invert(0.6); /* Gråaktig farge for inaktive ikoner */
-  transition: filter 0.2s ease;
+.bottom-bar .nav-btn > i {
+  font-size: 1rem;
+}
+
+.bottom-bar .nav-btn.active {
+  color: var(--accent-blue);
+  background: rgba(174, 194, 247, 0.1);
+}
+
+.bottom-bar .nav-btn.active > i {
+  color: var(--accent-blue);
 }
 
 .bottom-bar .nav-text {
-  font-size: 0.75rem;
+  font-size: 0.65rem;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
-/* Hover-tilstand: Hvit tekst og hvitt PNG-ikon */
 .bottom-bar .nav-btn:hover {
   color: var(--text-light, #ffffff);
 }
 
-.bottom-bar .nav-btn:hover img.nav-icon-png {
-  filter: brightness(0) invert(1);
-}
-
-/* Aktiv tilstand: Blå tekst og blått PNG-ikon */
-.bottom-bar .nav-btn.active {
-  color: var(--accent-blue);
-}
-
-.bottom-bar .nav-btn.active img.nav-icon-png {
-  filter: invert(74%) sepia(31%) saturate(927%) hue-rotate(190deg) brightness(101%) contrast(93%);
-}
-
 .bottom-bar .nav-btn:active {
   transform: scale(0.95);
+}
+
+.bottom-dock.is-compact .bottom-bar .nav-btn:not(.active) {
+  flex: 0 0 0;
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bottom-dock.is-compact .bottom-bar .nav-btn.active {
+  flex: 0 0 54px;
+}
+
+.bottom-dock.is-compact {
+  flex-direction: row;
+  gap: 0;
+  padding: 8px;
+  background: rgba(11, 17, 44, 0.88);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.26);
+}
+
+.bottom-dock.is-compact > .bottom-bar {
+  order: 1;
+}
+
+.bottom-dock.is-compact > .player {
+  order: 2;
+}
+
+.bottom-dock.is-compact .bottom-bar {
+  flex: 0 0 54px;
+  width: 54px;
+  min-height: 54px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.bottom-dock.is-compact .bottom-bar .nav-btn.active {
+  background: transparent;
+}
+
+.bottom-dock.is-hidden {
+  transform: translate(-50%, 100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Modaler / Detalj-sider - Beskyttet mot topp og bunn */
@@ -346,27 +420,6 @@ main > section,
 
 .modal.active {
   display: flex;
-}
-
-/* Nullstill bakgrunn og ramme på Tale-logoen i toppbaren */
-#nav-home-logo-btn {
-  background: transparent !important;
-  background-color: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-}
-
-#nav-home-logo-btn img,
-#nav-home-logo-btn svg {
-  background: transparent !important;
-  background-color: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  display: block;
 }
 
 /* --- DYNAMISKE LAYOUT-KLASSER (KORRIGERT DYNAMIKK) --- */
@@ -488,8 +541,8 @@ main > section,
 }
 
 @media (max-width: 600px) {
-  .bottom-bar {
-    max-width: 100vw;
+  .bottom-dock {
+    max-width: 460px;
   }
 }
 

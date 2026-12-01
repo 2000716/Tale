@@ -1,8 +1,11 @@
 import { state } from "./state.js";
+import { FEATURES } from "./features.js";
+
+let dockScrollInitialized = false;
 
 export function updateBottomNavVisibility() {
   const topBar = document.querySelector(".top-bar");
-  const bottomNav = document.getElementById("bottom-nav") || document.querySelector(".bottom-bar");
+  const bottomNav = document.getElementById("bottom-dock") || document.querySelector(".bottom-bar");
   const detailsPage = document.getElementById("details-page");
   const fullPlayer = document.getElementById("fullscreen-player");
 
@@ -16,6 +19,9 @@ export function updateBottomNavVisibility() {
     bottomNav.setAttribute("aria-hidden", String(isOverlayActive));
     bottomNav.inert = isOverlayActive;
   }
+  const miniPlayer = document.getElementById("audio-player-bar");
+  if (miniPlayer) miniPlayer.inert = isOverlayActive;
+  updateDockScrollState();
 }
 
 export function rememberPlayerReturnPage() {
@@ -53,18 +59,64 @@ export function updateUrlHash(pageOrView, { replace = false, returnRoute } = {})
 
 function activatePage(pageId) {
   const targetPage = document.getElementById(pageId);
-  const safePageId = targetPage?.classList.contains("page") ? pageId : "home";
+  const safePageId = targetPage?.classList.contains("page") &&
+    (FEATURES.audiobooks || pageId !== "audiobooks") ? pageId : "home";
 
   document.querySelectorAll(".page").forEach(page => page.classList.toggle("active", page.id === safePageId));
   document.querySelectorAll(".nav-btn").forEach(button => {
     button.classList.toggle("active", button.dataset.target === safePageId);
   });
   localStorage.setItem("lastActivePage", safePageId);
+  updatePageContext(safePageId);
+}
+
+function updatePageContext(pageId) {
+  const context = document.getElementById("topbar-context");
+  if (!context) return;
+
+  const labels = {
+    podcasts: "Podkaster",
+    radio: "Radio",
+    account: "Mitt bibliotek"
+  };
+  const page = document.getElementById(pageId);
+  const pageTitle = page?.querySelector(".page-intro h1")?.textContent?.trim();
+  const label = labels[pageId] || (pageId === "home" ? "" : pageTitle || "");
+
+  context.textContent = label ? `| ${label}` : "";
+  context.hidden = !label;
+}
+
+function updateDockScrollState() {
+  const dock = document.getElementById("bottom-dock");
+  if (!dock) return;
+
+  const hasLoadedAudio = Boolean(state.selectedItem?.audioUrl);
+  const scrollY = window.scrollY;
+  if (!hasLoadedAudio || scrollY < 10 || scrollY < previousScrollY) {
+    dock.classList.remove("is-compact");
+  } else if (scrollY > 40) {
+    dock.classList.add("is-compact");
+  }
+  previousScrollY = scrollY;
+}
+
+let previousScrollY = window.scrollY;
+
+export function expandBottomDock() {
+  document.getElementById("bottom-dock")?.classList.remove("is-compact");
+}
+
+export function setupBottomDockScroll() {
+  if (dockScrollInitialized) return;
+  dockScrollInitialized = true;
+  window.addEventListener("scroll", updateDockScrollState, { passive: true });
+  updateDockScrollState();
 }
 
 export function switchPage(pageId, { replaceHistory = false } = {}) {
   const targetEl = document.getElementById(pageId);
-  if (!targetEl) pageId = "home";
+  if (!targetEl || (!FEATURES.audiobooks && pageId === "audiobooks")) pageId = "home";
 
   activatePage(pageId);
   if (replaceHistory || window.location.hash !== `#${pageId}` || history.state?.route !== pageId) {
@@ -105,8 +157,14 @@ export function updatePlayIcons(isPlaying) {
   const iconClass = isPlaying ? "fa-solid fa-pause" : "fa-solid fa-play";
   const miniPlayBtn = document.getElementById("mini-play-btn");
   const fullPlayBtn = document.getElementById("full-play-btn");
-  if (miniPlayBtn) miniPlayBtn.innerHTML = `<i class="${iconClass}"></i>`;
-  if (fullPlayBtn) fullPlayBtn.innerHTML = `<i class="${iconClass}"></i>`;
+  if (miniPlayBtn) {
+    miniPlayBtn.innerHTML = `<i class="${iconClass}"></i>`;
+    miniPlayBtn.setAttribute("aria-label", isPlaying ? "Pause" : "Spill av");
+  }
+  if (fullPlayBtn) {
+    fullPlayBtn.innerHTML = `<i class="${iconClass}"></i>`;
+    fullPlayBtn.setAttribute("aria-label", isPlaying ? "Pause" : "Spill av");
+  }
 }
 
 window.toggleReadMore = function() {
@@ -135,4 +193,5 @@ window.addEventListener("popstate", event => {
     if (!isPlayerRoute) fullPlayer.style.removeProperty("--y-offset");
   }
   updateBottomNavVisibility();
+  if (!isPlayerRoute) expandBottomDock();
 });
