@@ -7,12 +7,13 @@ import { openDetailsView, openFullscreenPlayer, closeFullscreenPlayer, togglePla
 import { loadUserFavorites, removeUserFavorite } from "./details.js";
 import { fetchPodcastFeed } from "./podcast-feed.js";
 import { fetchApplePodcastEpisodes, searchApplePodcasts } from "./apple-podcasts.js";
-import { collection, query, orderBy, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, query, orderBy, onSnapshot, getDocs, doc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Karusell-tilstand
 let currentSlideIndex = 0;
 let sectionsUnsubscribe = null;
 let accountFavorites = [];
+let adventCalendarPublished = false;
 let adventPodcasts = [];
 let adventRefreshTimer = null;
 const NEW_EPISODE_DAYS = 14;
@@ -75,6 +76,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAudioListeners();
   loadWeeklyPodcasts();
   loadAutomaticPodcastCatalog();
+  listenForAdventCalendar();
   renderAdventCalendar();
   scheduleAdventRefresh();
   document.addEventListener("visibilitychange", () => {
@@ -271,22 +273,13 @@ function getAdventOpenedThrough(now = new Date()) {
   return Math.min(24, Math.max(0, now.getDate() - (now.getHours() < 6 ? 1 : 0)));
 }
 
-function setAdventPodcasts(items) {
-  const seen = new Set();
-  adventPodcasts = items.filter(item => {
-    const title = dataTitle(item).trim();
-    const key = String(item.appleId || item.collectionId || item.id || title).trim().toLowerCase();
-    if (!title || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, 24);
-  renderAdventCalendar();
-}
-
 function renderAdventCalendar() {
+  const calendar = document.getElementById("advent-calendar");
   const grid = document.getElementById("advent-calendar-grid");
   const status = document.getElementById("advent-calendar-status");
-  if (!grid || !status) return;
+  if (!calendar || !grid || !status) return;
+  calendar.hidden = !adventCalendarPublished;
+  if (!adventCalendarPublished) return;
 
   const now = new Date();
   const openedThrough = getAdventOpenedThrough(now);
@@ -301,23 +294,33 @@ function renderAdventCalendar() {
       : podcast
         ? `Åpne luke ${day}: ${title}`
         : `Luke ${day}, ingen podkast er valgt ennå`;
-    const content = isOpen && podcast
+    const coverContent = isOpen && podcast
       ? cover
-        ? `<img src="${escapeAttr(cover)}" alt="${escapeAttr(title)}" loading="lazy">`
-        : `<span class="advent-door-cover-fallback"><i class="fa-solid fa-headphones" aria-hidden="true"></i>${escapeAttr(title)}</span>`
+        ? `<img class="book-cover-img" src="${escapeAttr(cover)}" alt="${escapeAttr(title)}" loading="lazy">`
+        : `<div class="generated-cover"><span>${escapeAttr(title)}</span></div>`
       : `<span class="advent-door-number">${day}</span>`;
-    const classes = [
-      "advent-door",
-      isOpen && podcast ? "is-open" : "",
-      isOpen && !podcast ? "is-unassigned" : ""
+    const coverClasses = [
+      "book-cover",
+      "advent-calendar-cover",
+      isOpen && podcast ? "is-open" : ""
     ].filter(Boolean).join(" ");
+    const cardTitle = isOpen && podcast ? title : `Luke ${day}`;
+    const cardSubtitle = isOpen && podcast
+      ? podcast.sub || podcast.author || podcast.subtitle || "Utvalgt podkast"
+      : isOpen
+        ? "Podkast ikke valgt"
+        : "Åpner kl. 06.00";
 
-    return `<button class="${classes}" type="button" aria-label="${escapeAttr(label)}" data-advent-index="${index}"${!isOpen || !podcast ? " disabled" : ""}>${content}</button>`;
+    return `<button class="book-card advent-calendar-card${isOpen && podcast ? " is-open" : ""}" type="button" aria-label="${escapeAttr(label)}" data-advent-index="${index}"${!isOpen || !podcast ? " disabled" : ""}>
+      <div class="${coverClasses}">${coverContent}</div>
+      <span class="book-title">${escapeAttr(cardTitle)}</span>
+      <span class="book-author">${escapeAttr(cardSubtitle)}</span>
+    </button>`;
   });
 
   grid.innerHTML = doors.join("");
 
-  if (now.getMonth() === 11 && now.getDate() < 24) {
+  if (now.getMonth() === 11 && now.getDate() <= 24 && openedThrough < 24) {
     status.textContent = now.getHours() < 6
       ? `Dagens luke åpner kl. 06.00. ${adventPodcasts.length} av 24 podkaster er valgt.`
       : `Neste luke åpner i morgen kl. 06.00. ${adventPodcasts.length} av 24 podkaster er valgt.`;
@@ -328,10 +331,31 @@ function renderAdventCalendar() {
   }
 }
 
+function listenForAdventCalendar() {
+  const calendarRef = doc(db, "settings", "adventCalendar");
+  onSnapshot(calendarRef, snapshot => {
+    const data = snapshot.data() || {};
+    adventCalendarPublished = data.published === true;
+    adventPodcasts = Array.isArray(data.podcasts) ? data.podcasts.slice(0, 24) : [];
+    renderAdventCalendar();
+    scheduleAdventRefresh();
+  }, error => {
+    console.error("Kunne ikke laste julekalenderen:", error);
+    const calendar = document.getElementById("advent-calendar");
+    const grid = document.getElementById("advent-calendar-grid");
+    const status = document.getElementById("advent-calendar-status");
+    if (calendar && grid && status) {
+      calendar.hidden = false;
+      grid.innerHTML = "";
+      status.textContent = "Julekalenderen kunne ikke lastes.";
+    }
+  });
+}
+
 function scheduleAdventRefresh() {
   clearTimeout(adventRefreshTimer);
   const now = new Date();
-  if (now.getMonth() !== 11) return;
+  if (!adventCalendarPublished || now.getMonth() !== 11) return;
 
   const nextOpening = new Date(now);
   nextOpening.setHours(6, 0, 0, 0);
@@ -400,7 +424,6 @@ export async function loadContentFromFirestore() {
     });
 
     const visibleSections = sectionsList.filter(sec => sec.visible !== false);
-    const calendarPodcasts = [];
     const pageItemCounts = Object.fromEntries(pages.map(page => [page, 0]));
 
     visibleSections.forEach((sec) => {
@@ -509,9 +532,6 @@ export async function loadContentFromFirestore() {
             const itemKey = `item_data_${cardId.replace(/[^a-zA-Z0-9]/g, '_')}`;
             const normalizedItem = { ...item, audioUrl };
             window[itemKey] = normalizedItem;
-            if ((pageTarget === "home" || pageTarget === "podcasts") && type === "podcast") {
-              calendarPodcasts.push(normalizedItem);
-            }
 
             itemsHTML += `
               <div class="book-card${index >= maxItems ? ' section-item-overflow' : ''}" 
@@ -568,7 +588,6 @@ export async function loadContentFromFirestore() {
       });
     });
 
-    setAdventPodcasts(calendarPodcasts);
     pages.forEach(page => updateCatalogCount(page, pageItemCounts[page] || 0));
 
     renderAutomaticPodcastSections();
@@ -884,7 +903,6 @@ async function fetchApplePodcastImageData(podcast, cardId, title) {
       if (cardContainer) cardContainer.dataset.cover = imageUrl;
       podcast.cover = imageUrl;
       podcast.coverUrl = imageUrl;
-      if (adventPodcasts.includes(podcast)) renderAdventCalendar();
     }
   } catch (err) {
     console.warn("Kunne ikke hente podkastbilde fra Apple Podcasts:", title, err);

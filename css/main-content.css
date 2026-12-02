@@ -353,142 +353,70 @@ main, .content-container {
   color: #6b7280;
 }
 
-#home .advent-calendar {
-  margin: 0 0 2.5rem;
-}
-
-.advent-calendar-heading {
-  margin: 1.5rem 0 1rem;
-  text-align: center;
-}
-
-.advent-calendar-kicker {
-  color: #0b112c;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.advent-calendar-kicker i {
-  margin-right: 0.3rem;
-}
-
-.advent-calendar-heading h2 {
-  margin: 0.45rem 0 0.3rem;
-  color: #0b112c;
-  font-size: 1.35rem;
-  line-height: 1.2;
-}
-
-.advent-calendar-heading p,
-.advent-calendar-status {
-  margin: 0;
-  color: #64748b;
-  font-size: 0.82rem;
-}
-
-.advent-calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.65rem;
-}
-
-.advent-door {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  aspect-ratio: 1;
-  place-items: center;
-  overflow: hidden;
+.advent-calendar-card {
+  appearance: none;
+  -webkit-appearance: none;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: var(--accent-blue, #AEC2F7);
-  color: #ffffff;
-  cursor: pointer;
-  isolation: isolate;
-  -webkit-tap-highlight-color: transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
-.advent-door:disabled {
+.advent-calendar-card:disabled {
   cursor: default;
 }
 
-.advent-door:not(.is-open)::before,
-.advent-door:not(.is-open)::after {
+.advent-calendar-cover {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  background: var(--accent-blue, #AEC2F7);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.advent-calendar-cover:not(.is-open)::before,
+.advent-calendar-cover:not(.is-open)::after {
   position: absolute;
-  z-index: -1;
+  z-index: 0;
   background: var(--bg-dark, #0b112c);
   content: "";
 }
 
-.advent-door:not(.is-open)::before {
-  inset: 0 auto 0 42%;
-  width: 16%;
+.advent-calendar-cover:not(.is-open)::before {
+  inset: 0 auto 0 43%;
+  width: 14%;
 }
 
-.advent-door:not(.is-open)::after {
-  inset: 42% 0 auto;
-  height: 16%;
+.advent-calendar-cover:not(.is-open)::after {
+  inset: 43% 0 auto;
+  height: 14%;
 }
 
 .advent-door-number {
   z-index: 1;
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 50%;
   color: #ffffff;
-  font-size: 1.05rem;
+  font-size: 1.2rem;
   font-weight: 800;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
-.advent-door.is-open {
+.advent-calendar-cover.is-open {
   background: var(--bg-dark, #0b112c);
-  box-shadow: 0 5px 12px rgba(11, 17, 44, 0.16);
 }
 
-.advent-door.is-open img {
+.advent-calendar-cover.is-open .book-cover-img,
+.advent-calendar-cover.is-open .generated-cover {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.advent-door.is-open:focus-visible {
-  outline: 3px solid var(--bg-dark, #0b112c);
-  outline-offset: 3px;
-}
-
-.advent-door-cover-fallback {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.5rem;
-  color: #ffffff;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.advent-door-cover-fallback i {
-  font-size: 1.3rem;
-}
-
-.advent-door.is-unassigned {
-  opacity: 0.68;
-}
-
 .advent-calendar-status {
-  margin-top: 0.8rem;
-  text-align: center;
+  margin: 0.4rem 0 0;
+  color: #64748b;
+  font-size: 0.78rem;
 }
 
 #home main,
@@ -660,10 +588,6 @@ main, .content-container {
   .view,
   main, .content-container {
     max-width: 720px;
-  }
-
-  .advent-calendar-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   main {

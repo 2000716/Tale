@@ -51,6 +51,9 @@
         <button class="nav-item" data-tab="tab-sections">
           <i class="fa-solid fa-layer-group"></i> Seksjoner & Layout
         </button>
+        <button class="nav-item" data-tab="tab-calendar">
+          <i class="fa-solid fa-calendar-days"></i> Julekalender
+        </button>
         <button class="nav-item" data-tab="tab-pages">
           <i class="fa-solid fa-palette"></i> Sider & Sjangere
         </button>
@@ -271,6 +274,40 @@
             <p id="section-page-context" class="section-page-context">Viser seksjoner fra alle sider</p>
             <div id="sections-manage-list" class="manage-list">
               <p class="text-muted"><i class="fa-solid fa-spinner fa-spin"></i> Laster seksjoner...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-calendar" class="tab-content">
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-calendar-days"></i> Tales julekalender</h3>
+            </div>
+            <p class="text-muted advent-calendar-description">Velg 24 podkaster fra innholdet som allerede finnes på Tale. Kalenderen viser lukene på hjemsiden når den er publisert.</p>
+            <label class="checkbox-row advent-calendar-publish-toggle">
+              <input type="checkbox" id="advent-calendar-published" />
+              <span>Publiser julekalenderen i Tale-appen</span>
+            </label>
+            <p id="advent-calendar-admin-status" class="text-muted" role="status">Laster julekalenderen...</p>
+
+            <div class="form-group advent-calendar-picker">
+              <label for="advent-calendar-podcast-select">Legg til podkast</label>
+              <select id="advent-calendar-podcast-select" disabled>
+                <option value="">Laster podkaster...</option>
+              </select>
+              <button type="button" class="btn-submit" id="advent-calendar-add-podcast" disabled>
+                <i class="fa-solid fa-plus"></i> Legg til i kalenderen
+              </button>
+            </div>
+
+            <div class="advent-calendar-list-header">
+              <h4>Podkaster i kalenderen</h4>
+              <span id="advent-calendar-count" class="text-muted">0 av 24</span>
+            </div>
+            <div id="advent-calendar-list" class="manage-list advent-calendar-list">
+              <p class="text-muted">Laster julekalenderen...</p>
             </div>
           </div>
         </div>

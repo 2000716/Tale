@@ -148,13 +148,16 @@
         </div>
 
         <section id="advent-calendar" class="advent-calendar" aria-labelledby="advent-calendar-title">
-          <div class="advent-calendar-heading">
-            <span class="advent-calendar-kicker"><i class="fa-solid fa-snowflake" aria-hidden="true"></i> Tales julekalender</span>
-            <h2 id="advent-calendar-title">24 podkaster å glede seg til</h2>
-            <p>En ny luke åpner hver dag kl. 06.00</p>
+          <div class="dynamic-section">
+            <div class="section-header">
+              <div>
+                <h3 id="advent-calendar-title"><i class="fa-solid fa-snowflake" aria-hidden="true"></i> Julekalender</h3>
+                <p>24 utvalgte podkaster. En ny luke åpner hver dag kl. 06.00.</p>
+              </div>
+            </div>
+            <div id="advent-calendar-grid" class="horizontal-scroll" aria-label="Julekalenderens 24 luker"></div>
+            <p id="advent-calendar-status" class="advent-calendar-status" aria-live="polite"></p>
           </div>
-          <div id="advent-calendar-grid" class="advent-calendar-grid" aria-label="Julekalenderens 24 luker"></div>
-          <p id="advent-calendar-status" class="advent-calendar-status" aria-live="polite"></p>
         </section>
 
         <div id="continue-listening-section" class="continue-section" style="display: none;">

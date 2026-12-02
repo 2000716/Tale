@@ -33,6 +33,11 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
     match /users/{userId}/history/{historyId} {
       allow read, write: if signedIn()
         && request.auth.uid == userId;

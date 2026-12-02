@@ -19,6 +19,11 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https:/
 // Global tilstand for seksjoner
 let activeSections = [];
 let selectedSectionPage = "all";
+let sectionsLoaded = false;
+let adventCalendarLoaded = false;
+let adventCalendarPublished = false;
+let adventCalendarPodcasts = [];
+let adventCalendarSaving = false;
 
 // Hjelpefunksjon for å unngå XSS i generert HTML
 function escapeHtml(str) {
@@ -62,6 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("admin-app")?.classList.remove("hidden");
     setupTabNavigation();
     initLiveSectionsListener();
+    setupAdventCalendar();
     setupPageDesigner();
     initLiveBannersListener();
     setupSectionForm();
@@ -197,6 +203,7 @@ function setupTabNavigation() {
   const titles = {
     'tab-dashboard': ['Dashboard & Analytics', 'Reeltidsovervåkning av strømming, seertall og seksjonsinnhold.'],
     'tab-sections': ['Seksjoner & Layout', 'Styr oppsettet og galleriene på Tale-plattformen.'],
+    'tab-calendar': ['Julekalender', 'Velg podkaster og publiser eller skjul Tales julekalender.'],
     'tab-banners': ['Hero Bannere & Promotering', 'Lag store visuelle bannere i Fabel og Storytel-stil.'],
     'tab-api': ['API Importer (Podkast & Radio)', 'Søk og legg til fra Apple Podcasts eller Radio Browser.'],
     'tab-manual': ['Legg til Lydbok / Innhold', 'Manuell oppretting av lydbøker og enkeltepisotder.'],
@@ -230,6 +237,231 @@ function setupTabNavigation() {
       if (pageTitle) pageTitle.innerText = titles[tabId][0];
       if (pageSubtitle) pageSubtitle.innerText = titles[tabId][1];
     }
+  });
+}
+
+function getAdventPodcastKey(item) {
+  const appleId = item.appleId || item.collectionId || item.applePodcastId;
+  if (appleId) return `apple:${String(appleId).trim()}`;
+  return `title:${String(item.title || item.name || item.collectionName || "").trim().toLocaleLowerCase("nb")}`;
+}
+
+function normalizeAdventPodcast(item) {
+  const title = String(item.title || item.name || item.collectionName || "").trim();
+  const sub = String(item.sub || item.subtitle || item.author || item.publisher || item.artistName || "");
+  const cover = String(item.coverUrl || item.cover || item.image || item.artworkUrl600 || item.artworkUrl100 || "");
+  const appleId = item.appleId || item.collectionId || item.applePodcastId || "";
+
+  return {
+    id: String(item.id || appleId || title),
+    title,
+    sub,
+    subtitle: sub,
+    author: sub,
+    cover,
+    coverUrl: cover,
+    appleId: String(appleId),
+    appleUrl: String(item.appleUrl || item.collectionViewUrl || ""),
+    description: String(item.description || item.desc || ""),
+    audioUrl: String(item.audioUrl || item.audio || ""),
+    type: "podcast"
+  };
+}
+
+function getAdventPodcastCatalog() {
+  const catalog = [];
+  const seen = new Set();
+
+  activeSections.forEach(section => {
+    if (section.visible === false || ["radio", "audiobook", "audiobooks"].includes(String(section.type || "").toLowerCase())) return;
+    if (String(section.layout || "").startsWith("radio-")) return;
+
+    const rawPages = section.targetPages || section.pages || section.page || "home";
+    const pages = Array.isArray(rawPages) ? rawPages : [rawPages];
+    if (!pages.some(page => page === "home" || page === "podcasts")) return;
+
+    (section.items || []).forEach(item => {
+      const itemType = String(item.type || "").toLowerCase();
+      if (itemType && itemType !== "podcast" && itemType !== "podcasts") return;
+
+      const podcast = normalizeAdventPodcast(item);
+      if (!podcast.title) return;
+      const key = getAdventPodcastKey(podcast);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      catalog.push({ key, podcast, sectionTitle: section.title || "Tale" });
+    });
+  });
+
+  return catalog;
+}
+
+function setAdventCalendarAdminStatus(message, isError = false) {
+  const status = document.getElementById("advent-calendar-admin-status");
+  if (!status) return;
+  status.textContent = message;
+  status.className = isError ? "text-error" : "text-muted";
+}
+
+function renderAdventCalendarAdmin() {
+  const toggle = document.getElementById("advent-calendar-published");
+  const select = document.getElementById("advent-calendar-podcast-select");
+  const addButton = document.getElementById("advent-calendar-add-podcast");
+  const list = document.getElementById("advent-calendar-list");
+  const count = document.getElementById("advent-calendar-count");
+  if (!toggle || !select || !addButton || !list || !count) return;
+
+  toggle.checked = adventCalendarPublished;
+  toggle.disabled = !adventCalendarLoaded || adventCalendarSaving;
+  count.textContent = `${adventCalendarPodcasts.length} av 24`;
+
+  list.innerHTML = !adventCalendarLoaded
+    ? '<p class="text-muted">Laster julekalenderen...</p>'
+    : adventCalendarPodcasts.length
+    ? adventCalendarPodcasts.map((podcast, index) => {
+      const cover = podcast.coverUrl || podcast.cover || "";
+      const coverMarkup = cover
+        ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy">`
+        : '<span class="advent-calendar-cover-placeholder"><i class="fa-solid fa-podcast" aria-hidden="true"></i></span>';
+      const sub = podcast.sub || podcast.author || podcast.subtitle || "Podkast";
+      return `<div class="advent-calendar-entry">
+        ${coverMarkup}
+        <div class="advent-calendar-entry-info">
+          <strong>${index + 1}. ${escapeHtml(podcast.title || "Podkast")}</strong>
+          <span>${escapeHtml(sub)}</span>
+        </div>
+        <button type="button" class="btn-danger" data-remove-advent-podcast="${index}" aria-label="Fjern ${escapeHtml(podcast.title || "podkasten")}">
+          <i class="fa-solid fa-trash" aria-hidden="true"></i> Fjern
+        </button>
+      </div>`;
+    }).join("")
+    : '<p class="text-muted">Ingen podkaster er lagt til ennå.</p>';
+
+  const selectedKeys = new Set(adventCalendarPodcasts.map(getAdventPodcastKey));
+  const availablePodcasts = adventCalendarLoaded && sectionsLoaded
+    ? getAdventPodcastCatalog().filter(entry => !selectedKeys.has(entry.key))
+    : [];
+  const previousValue = select.value;
+  let placeholder = "Velg en podkast...";
+  if (!adventCalendarLoaded || !sectionsLoaded) placeholder = "Laster podkaster...";
+  else if (adventCalendarPodcasts.length >= 24) placeholder = "Alle 24 lukene er fylt";
+  else if (!availablePodcasts.length) placeholder = "Ingen flere podkaster tilgjengelig";
+  select.innerHTML = `<option value="">${placeholder}</option>${availablePodcasts.map(entry =>
+    `<option value="${escapeHtml(entry.key)}">${escapeHtml(entry.podcast.title)} · ${escapeHtml(entry.sectionTitle)}</option>`
+  ).join("")}`;
+  if (availablePodcasts.some(entry => entry.key === previousValue)) select.value = previousValue;
+
+  select.disabled = !adventCalendarLoaded || adventCalendarSaving || !availablePodcasts.length || adventCalendarPodcasts.length >= 24;
+  addButton.disabled = !adventCalendarLoaded || adventCalendarSaving || !select.value || adventCalendarPodcasts.length >= 24;
+  list.querySelectorAll("[data-remove-advent-podcast]").forEach(button => {
+    button.disabled = !adventCalendarLoaded || adventCalendarSaving;
+  });
+}
+
+function setupAdventCalendar() {
+  const toggle = document.getElementById("advent-calendar-published");
+  const select = document.getElementById("advent-calendar-podcast-select");
+  const addButton = document.getElementById("advent-calendar-add-podcast");
+  const list = document.getElementById("advent-calendar-list");
+  if (!toggle || !select || !addButton || !list || toggle.dataset.ready === "true") return;
+  toggle.dataset.ready = "true";
+
+  const calendarRef = doc(db, "settings", "adventCalendar");
+  const persistCalendar = changes => setDoc(calendarRef, {
+    ...changes,
+    updatedAt: new Date()
+  }, { merge: true });
+
+  toggle.addEventListener("change", async () => {
+    if (!adventCalendarLoaded) return;
+    const published = toggle.checked;
+    if (published && adventCalendarPodcasts.length !== 24) {
+      toggle.checked = false;
+      setAdventCalendarAdminStatus("Legg til 24 ulike podkaster før du publiserer julekalenderen.", true);
+      return;
+    }
+
+    adventCalendarSaving = true;
+    toggle.disabled = true;
+    setAdventCalendarAdminStatus("Lagrer publiseringsstatus...");
+    try {
+      await persistCalendar({ published });
+      adventCalendarPublished = published;
+      setAdventCalendarAdminStatus(published
+        ? "Julekalenderen er publisert i Tale-appen."
+        : "Julekalenderen er avpublisert og skjult i Tale-appen.");
+    } catch (error) {
+      console.error("Kunne ikke endre publiseringsstatus for julekalenderen:", error);
+      toggle.checked = adventCalendarPublished;
+      setAdventCalendarAdminStatus(`Kunne ikke lagre publiseringsstatus: ${error.message}`, true);
+    } finally {
+      adventCalendarSaving = false;
+      toggle.disabled = false;
+      renderAdventCalendarAdmin();
+    }
+  });
+
+  select.addEventListener("change", () => renderAdventCalendarAdmin());
+
+  addButton.addEventListener("click", async () => {
+    if (!adventCalendarLoaded) return;
+    const entry = getAdventPodcastCatalog().find(candidate => candidate.key === select.value);
+    if (!entry || adventCalendarPodcasts.length >= 24) return;
+
+    const nextPodcasts = [...adventCalendarPodcasts, entry.podcast];
+    adventCalendarSaving = true;
+    renderAdventCalendarAdmin();
+    setAdventCalendarAdminStatus("Legger til podkast...");
+    try {
+      await persistCalendar({ podcasts: nextPodcasts });
+      adventCalendarPodcasts = nextPodcasts;
+      setAdventCalendarAdminStatus(`${entry.podcast.title} er lagt til i julekalenderen.`);
+    } catch (error) {
+      console.error("Kunne ikke legge til podkast i julekalenderen:", error);
+      setAdventCalendarAdminStatus(`Kunne ikke legge til podkasten: ${error.message}`, true);
+    } finally {
+      adventCalendarSaving = false;
+      renderAdventCalendarAdmin();
+    }
+  });
+
+  list.addEventListener("click", async event => {
+    const removeButton = event.target.closest("[data-remove-advent-podcast]");
+    if (!removeButton || !adventCalendarLoaded || adventCalendarSaving) return;
+    const index = Number(removeButton.dataset.removeAdventPodcast);
+    if (!Number.isInteger(index) || index < 0 || index >= adventCalendarPodcasts.length) return;
+
+    const removedPodcast = adventCalendarPodcasts[index];
+    const nextPodcasts = adventCalendarPodcasts.filter((_, podcastIndex) => podcastIndex !== index);
+    adventCalendarSaving = true;
+    renderAdventCalendarAdmin();
+    setAdventCalendarAdminStatus("Fjerner podkast...");
+    try {
+      await persistCalendar({ podcasts: nextPodcasts });
+      adventCalendarPodcasts = nextPodcasts;
+      setAdventCalendarAdminStatus(`${removedPodcast.title || "Podkasten"} er fjernet fra julekalenderen.`);
+    } catch (error) {
+      console.error("Kunne ikke fjerne podkast fra julekalenderen:", error);
+      setAdventCalendarAdminStatus(`Kunne ikke fjerne podkasten: ${error.message}`, true);
+    } finally {
+      adventCalendarSaving = false;
+      renderAdventCalendarAdmin();
+    }
+  });
+
+  renderAdventCalendarAdmin();
+  onSnapshot(calendarRef, snapshot => {
+    const data = snapshot.data() || {};
+    adventCalendarLoaded = true;
+    adventCalendarPublished = data.published === true;
+    adventCalendarPodcasts = Array.isArray(data.podcasts) ? data.podcasts.slice(0, 24) : [];
+    renderAdventCalendarAdmin();
+    setAdventCalendarAdminStatus(snapshot.exists()
+      ? adventCalendarPublished ? "Julekalenderen er publisert." : "Julekalenderen er avpublisert."
+      : "Velg podkaster og publiser julekalenderen når den er klar.");
+  }, error => {
+    console.error("Kunne ikke laste julekalenderen i admin:", error);
+    setAdventCalendarAdminStatus(`Kunne ikke laste julekalenderen: ${error.message}`, true);
   });
 }
 
@@ -310,12 +542,14 @@ function initLiveSectionsListener() {
     if (manageList) manageList.innerHTML = "";
 
     if (snapshot.empty) {
+      sectionsLoaded = true;
       if (manageList) manageList.innerHTML = `<p class="text-muted">Ingen seksjoner opprettet ennå.</p>`;
       if (sectionCountEl) sectionCountEl.innerText = "0";
       if (activeUsersEl) activeUsersEl.innerText = "1 240";
       if (hoursEl) hoursEl.innerText = "4 500 t";
 
       populateSectionDropdowns([]);
+      renderAdventCalendarAdmin();
       return;
     }
 
@@ -405,10 +639,14 @@ function initLiveSectionsListener() {
       hoursEl.innerText = dynamicHours.toLocaleString("nb-NO") + " t";
     }
 
+    sectionsLoaded = true;
     populateSectionDropdowns(activeSections);
+    renderAdventCalendarAdmin();
     setupDeleteButtons();
   }, (err) => {
     console.error("Feil ved henting av seksjoner:", err);
+    sectionsLoaded = true;
+    renderAdventCalendarAdmin();
     const manageList = document.getElementById("sections-manage-list");
     if (manageList) {
       manageList.innerHTML = `<p class="text-error">Kunne ikke laste seksjoner. Kontroller Firebase-tilkoblingen og tilgangsreglene.</p>`;
