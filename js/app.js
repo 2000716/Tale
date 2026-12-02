@@ -14,7 +14,6 @@ let currentSlideIndex = 0;
 let sectionsUnsubscribe = null;
 let accountFavorites = [];
 const NEW_EPISODE_WINDOW_DAYS = 14;
-const NEW_EPISODE_BADGE_DAYS = 3;
 const AUTOMATIC_PODCAST_SOURCES = [
   {
     title: "Norske barnepodkaster",
@@ -630,7 +629,8 @@ async function renderNewEpisodesGallery(sectionsList) {
   const podcastItems = sectionsList
     .filter(sectionData => sectionData.visible !== false)
     .flatMap(sectionData => sectionData.items || [])
-    .filter(item => (item.type || 'podcast') === 'podcast');
+    .filter(item => (item.type || 'podcast') === 'podcast')
+    .filter(item => String(item.country || 'NO').toUpperCase() === 'NO');
   automaticPodcastCategories
     .filter(category => category.includeInNewEpisodes)
     .forEach(category => podcastItems.push(...(category.items || [])));
@@ -689,7 +689,7 @@ async function renderNewEpisodesGallery(sectionsList) {
     return `<div class="book-card new-episode-card" data-item-key="${itemKey}" data-title="${escapeAttr(title)}">
       <div class="book-cover new-episode-cover">
         ${buildCoverMarkup(cover, title)}
-        ${index === 0 && isNewEpisode(episode.pubDate, NEW_EPISODE_BADGE_DAYS) ? '<span class="new-episode-badge">NY</span>' : ''}
+        <span class="new-episode-badge">NY</span>
       </div>
       <div class="book-title">${escapeAttr(title)}</div>
       <div class="book-author">${escapeAttr(episode.podcastTitle)}</div>
@@ -868,6 +868,7 @@ async function executeAppSearch(term) {
           id: String(podcast.collectionId),
           appleId: String(podcast.collectionId),
           appleUrl: podcast.collectionViewUrl || "",
+          country: "NO",
           title,
           sub,
           author: sub,
