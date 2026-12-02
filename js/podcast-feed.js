@@ -171,6 +171,8 @@ function parseXmlFeed(xml, { includeItems = true } = {}) {
     link: feedLink?.getAttribute("href") || feedLink?.textContent?.trim() || "",
     image: childText(feedImage, "url") || feedImage?.getAttribute("href") || childText(channel, "logo"),
     author: childText(channel, "author") || childText(channel, "creator") || childText(channel, "name"),
+    creator: childText(channel, "creator") || childText(channel, "author") || childText(channel, "name"),
+    copyright: childText(channel, "copyright"),
     category: childText(channel, "category")
   };
   const items = includeItems

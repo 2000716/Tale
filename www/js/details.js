@@ -6,7 +6,7 @@ import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www
 import { shareContent, showActionToast } from './content-actions.js';
 import { FEATURES } from './features.js';
 import { APPLE_PODCAST_EPISODES_LIMIT, fetchApplePodcastEpisodes } from './apple-podcasts.js';
-import { fetchPodcastFeedDescription } from './podcast-feed.js';
+import { fetchPodcastFeed, fetchPodcastFeedDescription } from './podcast-feed.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -29,6 +29,7 @@ let currentItem = null;
 let currentSeason = 1;
 let fetchedEpisodes = [];
 let fetchedSeasons = [];
+let currentPodcastFeed = {};
 let detailsRequestId = 0;
 
 // DOM-elementer fra index.html
@@ -73,6 +74,7 @@ export async function openDetailsPage(item) {
   currentItem = item;
   fetchedEpisodes = [];
   fetchedSeasons = [];
+  currentPodcastFeed = {};
   syncFavoriteButton(item);
 
   if (detailsPage) {
@@ -94,22 +96,12 @@ export async function openDetailsPage(item) {
   if (factsSection) factsSection.hidden = true;
   if (recommendationsContainer) recommendationsContainer.hidden = true;
 
-  renderFacts({
-    reader: item.reader || item.narrator || item.readBy || '',
-    studio: item.studio || item.publisher || '',
-    category: item.category || (Array.isArray(item.genres) ? item.genres.join(', ') : '')
-  });
-
   if (titleEl) titleEl.textContent = itemTitle;
   if (subEl) subEl.textContent = itemSub;
   setDescription(rawDesc || 'Henter informasjon...');
 
   if (coverContainer) {
-    if (imageUrl) {
-      coverContainer.innerHTML = `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(itemTitle)}" class="details-cover-img" onerror="this.style.display='none'">`;
-    } else {
-      coverContainer.innerHTML = `<div class="details-cover-fallback"><i class="fa-solid fa-headphones"></i></div>`;
-    }
+    renderCover(imageUrl, itemTitle);
   }
 
   if (detailsPage) {
@@ -128,6 +120,16 @@ export async function openDetailsPage(item) {
     fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
+      if (feedData.feed?.feedUrl) {
+        fetchPodcastFeed(feedData.feed.feedUrl).then(rssData => {
+          if (requestId !== detailsRequestId) return;
+          applyRssPodcastFeed(rssData, item, imageUrl);
+          setupContentTypeUI(item, contentType);
+        }).catch(error => {
+          if (requestId !== detailsRequestId) return;
+          console.warn('Kunne ikke hente RSS-episodene:', error);
+        });
+      }
       const hasDescription = Boolean(
         feedData.feed?.description || rawDesc
       );
@@ -187,6 +189,7 @@ export async function openDetailsPage(item) {
 }
 
 function applyPodcastFeed(data, item, imageUrl) {
+  currentPodcastFeed = data.feed || {};
   const appleDescription = data.feed?.description || data.feed?.summary || '';
   const description = appleDescription || getItemDescription(item);
   setDescription(description || (data.feed?.feedUrl ? 'Henter beskrivelse...' : 'Ingen beskrivelse tilgjengelig.'));
@@ -196,21 +199,13 @@ function applyPodcastFeed(data, item, imageUrl) {
   const feedAuthor = data.feed?.author || data.feed?.owner || '';
   if (feedAuthor && subEl) subEl.textContent = feedAuthor;
   const feedImage = data.feed?.image || '';
-  if (feedImage && coverContainer) {
-    coverContainer.innerHTML = `<img src="${escapeAttr(feedImage)}" alt="${escapeAttr(feedTitle || item.title || 'Podkast')}" class="details-cover-img" onerror="this.style.display='none'">`;
-  }
+  if (feedImage && coverContainer) renderCover(feedImage, feedTitle || item.title || 'Podkast');
 
   const sourceUrl = item.sourceUrl || item.studioUrl || item.website || data.feed?.link || '';
   if (sourceUrl && sourceLink) {
     sourceLink.href = sourceUrl;
     sourceLink.hidden = false;
   }
-
-  renderFacts({
-    reader: item.reader || item.narrator || item.readBy || item.author || '',
-    studio: item.studio || item.publisher || data.feed?.author || data.feed?.owner || '',
-    category: item.category || (Array.isArray(item.genres) ? item.genres.join(', ') : '') || data.feed?.category || ''
-  });
 
   fetchedEpisodes = data.items.map(ep => ({
     title: ep.title || 'Uten tittel',
@@ -240,6 +235,42 @@ function applyPodcastFeed(data, item, imageUrl) {
   if (!fetchedSeasons.includes(currentSeason)) {
     currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
   }
+  renderPodcastFacts(item);
+}
+
+function applyRssPodcastFeed(data, item, imageUrl) {
+  currentPodcastFeed = { ...currentPodcastFeed, ...(data.feed || {}) };
+  const appleEpisodes = new Map(fetchedEpisodes.map(episode => [
+    normalizeEpisodeTitle(episode.title),
+    episode
+  ]));
+  const rssEpisodes = data.items.map((episode, index) => {
+    const appleEpisode = appleEpisodes.get(normalizeEpisodeTitle(episode.title));
+    return {
+      ...appleEpisode,
+      ...episode,
+      id: appleEpisode?.id || episode.id || episode.guid || episode.title || `episode-${index}`,
+      audioUrl: episode.enclosure?.link || episode.audioUrl || appleEpisode?.audioUrl || '',
+      cover: episode.thumbnail || episode.itunes?.image || appleEpisode?.cover || imageUrl,
+      duration: episode.enclosure?.duration || episode.duration || appleEpisode?.duration || '',
+      pubDate: episode.pubDate || appleEpisode?.pubDate || '',
+      description: episode.description || appleEpisode?.description || '',
+      season: normalizeSeason(episode.itunes?.season ?? episode.season) ?? appleEpisode?.season ?? null,
+      episode: episode.itunes?.episode || episode.episode || appleEpisode?.episode || ''
+    };
+  });
+
+  if (rssEpisodes.length) fetchedEpisodes = rssEpisodes;
+  fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
+    .sort((a, b) => a - b);
+  if (!fetchedSeasons.includes(currentSeason)) {
+    currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
+  }
+  renderPodcastFacts(item);
+}
+
+function normalizeEpisodeTitle(title) {
+  return String(title || '').trim().toLocaleLowerCase('no-NO').replace(/\s+/g, ' ');
 }
 
 function setDescription(value) {
@@ -252,6 +283,27 @@ function setDescription(value) {
     readMoreBtn.style.display = 'none';
     requestAnimationFrame(updateReadMoreVisibility);
   }
+}
+
+function renderCover(imageUrl, title) {
+  if (!coverContainer) return;
+  coverContainer.replaceChildren();
+  if (!imageUrl) {
+    coverContainer.innerHTML = '<div class="details-cover-fallback"><i class="fa-solid fa-headphones" aria-hidden="true"></i></div>';
+    return;
+  }
+
+  const image = document.createElement('img');
+  image.src = imageUrl;
+  image.alt = title;
+  image.className = 'details-cover-img';
+  image.addEventListener('error', () => {
+    const fallback = document.createElement('div');
+    fallback.className = 'details-cover-fallback';
+    fallback.innerHTML = '<i class="fa-solid fa-headphones" aria-hidden="true"></i>';
+    image.replaceWith(fallback);
+  }, { once: true });
+  coverContainer.appendChild(image);
 }
 
 function updateReadMoreVisibility() {
@@ -268,12 +320,16 @@ function normalizeSeason(value) {
 function renderFacts(facts) {
   if (!factsSection || !factsGrid) return;
   const rows = [
-    ['Leser', facts.reader],
-    ['Studio', facts.studio],
-    ['Kategori', facts.category]
+    ['Skaper', facts.creator],
+    ['År i produksjon', facts.years],
+    ['Episoder', facts.episodes],
+    ['Copyright', facts.copyright]
   ].filter(([, value]) => value);
 
-  if (!rows.length) return;
+  if (!rows.length) {
+    factsSection.hidden = true;
+    return;
+  }
   factsGrid.innerHTML = rows.map(([label, value]) => `
     <div class="details-fact">
       <span>${escapeHtml(label)}</span>
@@ -281,6 +337,23 @@ function renderFacts(facts) {
     </div>
   `).join('');
   factsSection.hidden = false;
+}
+
+function renderPodcastFacts(item) {
+  const years = fetchedEpisodes
+    .map(episode => Date.parse(episode.pubDate || ''))
+    .filter(Number.isFinite)
+    .map(timestamp => new Date(timestamp).getFullYear());
+  const firstYear = years.length ? Math.min(...years) : null;
+  const lastYear = years.length ? Math.max(...years) : null;
+
+  renderFacts({
+    creator: currentPodcastFeed.creator || currentPodcastFeed.author || currentPodcastFeed.owner
+      || item.author || item.artistName || item.publisher || item.host || '',
+    years: firstYear ? (firstYear === lastYear ? String(firstYear) : `${firstYear}–${lastYear}`) : '',
+    episodes: fetchedEpisodes.length ? String(fetchedEpisodes.length) : '',
+    copyright: currentPodcastFeed.copyright || item.copyright || 'Ikke oppgitt'
+  });
 }
 
 function renderRecommendations(item) {
@@ -464,31 +537,53 @@ function renderEpisodesOrChapters(items, unitName) {
             : '<i class="fa-solid fa-podcast"></i>'}
         </div>
         <div class="episode-info">
-          <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge">NY</span>' : ''}</div>
+          <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> NY</span>' : ''}</div>
           ${descText ? `<div class="ep-desc">${descText}</div>` : ''}
           <div class="episode-footer-meta">
             ${durationText ? `<span><i class="fa-regular fa-clock"></i> ${durationText}</span>` : ''}
             ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
           </div>
         </div>
-        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="${canPlay ? 'Legg til i kø' : 'Ingen lydkilde tilgjengelig'}" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø" ${canPlay ? '' : 'disabled'}>
-          <i class="fa-solid fa-plus"></i>
-        </button>
-        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(episodeAudioUrl)}" data-title="${escapeAttr(episodeTitle)}" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
-          <i class="fa-solid fa-play"></i>
-        </button>
+        <div class="episode-actions">
+          <button class="btn-play-sm" type="button" data-audio="${escapeAttr(episodeAudioUrl)}" data-title="${escapeAttr(episodeTitle)}" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
+            <i class="fa-solid fa-play"></i>
+          </button>
+          <div class="episode-menu-wrap">
+            <button class="btn-episode-menu" type="button" aria-label="Flere valg for ${escapeAttr(episodeTitle)}" aria-haspopup="menu" aria-expanded="false" ${canPlay ? '' : 'disabled'}>
+              <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+            </button>
+            <div class="episode-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-episode-action="play-next">Spill av som neste</button>
+              <button type="button" role="menuitem" data-episode-action="queue">Legg til i kø</button>
+            </div>
+          </div>
+        </div>
       </div>
     `;
   }).join('');
 
-  episodeList.querySelectorAll('.btn-queue-sm').forEach((queueBtn) => {
-    queueBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const idx = Number(queueBtn.getAttribute('data-queue-index'));
-      const selected = items[idx];
+  episodeList.querySelectorAll('.btn-episode-menu').forEach((menuButton) => {
+    menuButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const menu = menuButton.nextElementSibling;
+      const shouldOpen = menu.hidden;
+      episodeList.querySelectorAll('.episode-menu').forEach(otherMenu => {
+        otherMenu.hidden = true;
+        otherMenu.previousElementSibling.setAttribute('aria-expanded', 'false');
+      });
+      menu.hidden = !shouldOpen;
+      menuButton.setAttribute('aria-expanded', String(shouldOpen));
+    });
+  });
+
+  episodeList.querySelectorAll('.episode-menu [data-episode-action]').forEach((actionButton) => {
+    actionButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const row = actionButton.closest('.episode-item');
+      const selected = items[Number(row?.dataset.index)];
       if (!selected) return;
 
-      const added = addToQueue({
+      const episode = {
         id: selected.id || selected.title,
         title: selected.title || currentItem.title,
         sub: currentItem.sub || currentItem.author || '',
@@ -496,9 +591,15 @@ function renderEpisodesOrChapters(items, unitName) {
         cover: selected.cover || fallbackCover,
         type: unitName === 'kapitler' ? 'audiobook' : 'podcast',
         pubDate: selected.pubDate
+      };
+      const added = addToQueue(episode, {
+        playNext: actionButton.dataset.episodeAction === 'play-next'
       });
-
-      showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
+      showActionToast(added
+        ? (actionButton.dataset.episodeAction === 'play-next' ? 'Lagt først i køen.' : 'Lagt til i kø.')
+        : 'Kunne ikke legge til i kø.');
+      actionButton.closest('.episode-menu').hidden = true;
+      actionButton.closest('.episode-menu').previousElementSibling.setAttribute('aria-expanded', 'false');
     });
   });
 
@@ -607,6 +708,26 @@ export async function removeUserFavorite(favoriteId) {
 }
 
 closeDetailsButton?.addEventListener('click', closeDetailsPage);
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#episode-list .episode-menu-wrap')) closeEpisodeMenus();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const openMenu = episodeList?.querySelector('.episode-menu:not([hidden])');
+  if (!openMenu) return;
+  const menuButton = openMenu.previousElementSibling;
+  closeEpisodeMenus();
+  menuButton.focus();
+});
+
+function closeEpisodeMenus() {
+  episodeList?.querySelectorAll('.episode-menu:not([hidden])').forEach(menu => {
+    menu.hidden = true;
+    menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+  });
+}
 
 if (likeBtn) {
   likeBtn.addEventListener('click', async () => {

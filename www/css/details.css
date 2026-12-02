@@ -803,14 +803,152 @@
 }
 
 #details-page .episode-new-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
   margin-left: 0.4rem;
-  padding: 0.16rem 0.35rem;
-  border-radius: 4px;
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
   vertical-align: 0.08rem;
-  background: var(--accent-blue);
-  color: #000000;
+  background: #aec2f7;
+  color: #0b112c;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 #details-page .episode-item.is-new {
-  background: rgba(174, 194, 247, 0.12);
+  border-color: rgba(11, 17, 44, 0.14);
+  background: rgba(174, 194, 247, 0.16);
+}
+
+#details-page .episode-list-container {
+  border-top: 1px solid rgba(11, 17, 44, 0.12);
+}
+
+#details-page .episode-item,
+#details-page .episode-card {
+  position: relative;
+  gap: 0.8rem;
+  margin-bottom: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(11, 17, 44, 0.1);
+  border-radius: 14px;
+  background: #fff;
+}
+
+#details-page .episode-thumb,
+#details-page .episode-poster {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  background: #eef2ff;
+}
+
+#details-page .episode-title,
+#details-page .episode-info h4 {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+#details-page .episode-footer-meta {
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+}
+
+#details-page .episode-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+#details-page .btn-play-sm,
+#details-page .btn-episode-menu {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #0b112c;
+  cursor: pointer;
+}
+
+#details-page .btn-play-sm:hover,
+#details-page .btn-episode-menu:hover {
+  background: #e9efff;
+}
+
+#details-page .btn-play-sm:disabled,
+#details-page .btn-episode-menu:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#details-page .episode-menu-wrap {
+  position: relative;
+}
+
+#details-page .episode-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  display: flex;
+  min-width: 180px;
+  flex-direction: column;
+  padding: 0.35rem;
+  border: 1px solid rgba(11, 17, 44, 0.12);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(11, 17, 44, 0.16);
+}
+
+#details-page .episode-menu[hidden] {
+  display: none;
+}
+
+#details-page .episode-menu button {
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0b112c;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#details-page .episode-menu button:hover,
+#details-page .episode-menu button:focus-visible {
+  background: #e9efff;
+}
+
+#details-page .details-facts {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(11, 17, 44, 0.12);
+}
+
+#details-page .details-facts-grid {
+  border-color: rgba(11, 17, 44, 0.1);
+  border-radius: 12px;
+  background: rgba(11, 17, 44, 0.1);
+}
+
+#details-page .details-fact {
+  min-width: 0;
+  background: #fff;
+}
+
+#details-page .episode-item:hover,
+#details-page .episode-card:hover {
+  background: #f6f8ff;
+  color: #0b112c;
 }
