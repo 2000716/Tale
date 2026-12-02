@@ -26,7 +26,7 @@
   z-index: 999;
   overflow-y: auto;
   
-  padding: calc(1rem + env(safe-area-inset-top)) 0.5rem calc(10rem + env(safe-area-inset-bottom));
+  padding: calc(7.5rem + env(safe-area-inset-top)) 0.5rem calc(10rem + env(safe-area-inset-bottom));
   box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
 
@@ -35,9 +35,9 @@
   visibility: hidden;
   pointer-events: none;
 
-  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 0.28s ease,
-              visibility 0s linear 0.46s;
+  transition: transform 0.28s ease,
+              opacity 0.2s ease,
+              visibility 0.3s ease;
 }
 
 #details-page.active {
@@ -45,13 +45,12 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition-delay: 0s;
 }
 
 #details-page .details-close-btn {
   position: absolute;
   z-index: 11;
-  top: calc(1rem + env(safe-area-inset-top));
+  top: calc(7.55rem + env(safe-area-inset-top));
   left: 0.75rem;
   display: grid;
   width: 40px;
@@ -82,31 +81,6 @@
   gap: 0;
 }
 
-#details-page.active .details-hero {
-  animation: detailsContentEnter 0.5s 0.06s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-#details-page.active .details-action-bar {
-  animation: detailsContentEnter 0.46s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-#details-page.active .details-body,
-#details-page.active .episode-list-container,
-#details-page.active .recommendations-container {
-  animation: detailsContentEnter 0.46s 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes detailsContentEnter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* --- Lukk-knapp --- */
 /* --- Hero / Cover og Toppseksjon --- */
 #details-page .details-hero {
@@ -129,9 +103,9 @@
 }
 
 #details-page .details-cover-container {
-  width: min(72vw, 260px);
+  width: 100%;
   height: auto;
-  max-width: 100%;
+  max-width: none;
   max-height: none;
   aspect-ratio: 1 / 1;
   margin: 0 auto 0.5rem;
@@ -173,6 +147,11 @@
 
 #details-page .details-badges {
   margin-bottom: 0.35rem;
+}
+
+#details-page[data-type="podcast"] .details-badges,
+#details-page[data-type="radio"] .details-badges {
+  display: none;
 }
 
 /* --- Type Etiketter (Radio / Lydbok / Podkast) --- */
@@ -604,12 +583,35 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
+#details-page .btn-queue-sm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--storytel-border);
+  border-radius: 50%;
+  background: var(--storytel-card);
+  color: var(--storytel-text-main);
+  cursor: pointer;
+}
+
+#details-page .btn-queue-sm:hover:not(:disabled) {
+  background: var(--accent-blue);
+}
+
+#details-page .btn-queue-sm:disabled,
+#details-page .btn-play-sm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 #details-page .btn-play-sm:hover {
   background: #f0ece1;
 }
 
 /* --- Knapper for lasting --- */
-#load-more-episodes-btn,
 #details-page .btn-secondary {
   background: var(--storytel-card);
   border: 1px solid var(--storytel-border);
@@ -625,7 +627,6 @@
   box-shadow: var(--storytel-shadow);
 }
 
-#load-more-episodes-btn:hover,
 #details-page .btn-secondary:hover {
   background: #f0ece1;
 }
@@ -795,11 +796,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   #details-page,
-  #details-page.active .details-hero,
-  #details-page.active .details-action-bar,
-  #details-page.active .details-body,
-  #details-page.active .episode-list-container,
-  #details-page.active .recommendations-container,
   .page.active {
     transition: none;
     animation: none;
@@ -811,8 +807,10 @@
   padding: 0.16rem 0.35rem;
   border-radius: 4px;
   vertical-align: 0.08rem;
+  background: var(--accent-blue);
+  color: #000000;
 }
 
 #details-page .episode-item.is-new {
-  background: rgba(220, 38, 38, 0.04);
+  background: rgba(174, 194, 247, 0.12);
 }

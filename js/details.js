@@ -1,11 +1,11 @@
-import { playSpecificEpisode, getAudioUrl, addToQueue } from './player.js';
+import { playSpecificEpisode, getAudioUrl, addToQueue, isPlayableAudioUrl } from './player.js';
 import { state } from './state.js';
 import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
 import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import { shareContent, showActionToast } from './content-actions.js';
 import { FEATURES } from './features.js';
-import { fetchApplePodcastEpisodes } from './apple-podcasts.js';
+import { APPLE_PODCAST_EPISODES_LIMIT, fetchApplePodcastEpisodes } from './apple-podcasts.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -17,11 +17,9 @@ function escapeAttr(value) {
 }
 
 // Konfigurasjon og tilstand
-const EPISODES_PER_PAGE = 10;
-const NEW_EPISODE_DAYS = 14;
+const NEW_EPISODE_DAYS = 3;
 let currentItem = null;
 let currentSeason = 1;
-let visibleEpisodesCount = EPISODES_PER_PAGE;
 let fetchedEpisodes = [];
 let fetchedSeasons = [];
 let detailsRequestId = 0;
@@ -49,7 +47,6 @@ const episodeList = document.getElementById('episode-list');
 const badgeEpisodes = document.getElementById('details-badge-episodes');
 const seasonWrapper = document.getElementById('season-select-wrapper');
 const seasonSelect = document.getElementById('season-select');
-const loadMoreBtn = document.getElementById('load-more-episodes-btn');
 
 /**
  * Åpner detaljsiden og fyller ut data umiddelbart
@@ -67,7 +64,6 @@ export async function openDetailsPage(item) {
   }
 
   currentItem = item;
-  visibleEpisodesCount = EPISODES_PER_PAGE;
   fetchedEpisodes = [];
   fetchedSeasons = [];
   syncFavoriteButton(item);
@@ -132,13 +128,16 @@ export async function openDetailsPage(item) {
       if (badgeEpisodes) badgeEpisodes.textContent = 'Henter episoder...';
     }
 
-    fetchApplePodcastEpisodes(item).then(feedData => {
+    fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
       setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
       console.warn('Apple Podcasts-oppslaget feilet:', error);
+      if (descEl) {
+        descEl.textContent = cleanHTML(rawDesc) || 'Ingen beskrivelse tilgjengelig.';
+      }
       setupContentTypeUI(item, contentType);
     });
     return;
@@ -183,8 +182,8 @@ export async function openDetailsPage(item) {
 
 function applyPodcastFeed(data, item, imageUrl) {
   const appleDescription = data.feed?.description || data.feed?.summary || '';
-  if (appleDescription && descEl) {
-    descEl.innerHTML = cleanHTML(appleDescription);
+  if (descEl) {
+    descEl.textContent = cleanHTML(appleDescription || item.desc || item.description || item.summary || '') || 'Ingen beskrivelse tilgjengelig.';
   }
 
   const feedTitle = typeof data.feed?.title === 'string' ? data.feed.title.trim() : '';
@@ -210,7 +209,8 @@ function applyPodcastFeed(data, item, imageUrl) {
 
   fetchedEpisodes = data.items.map(ep => ({
     title: ep.title || 'Uten tittel',
-    audioUrl: ep.enclosure?.link || ep.link || '',
+    id: ep.id || ep.title || '',
+    audioUrl: ep.enclosure?.link || ep.audioUrl || '',
     cover: ep.thumbnail || ep.itunes?.image || ep.enclosure?.thumbnail || imageUrl || feedImage,
     duration: ep.enclosure?.duration || ep.duration || '',
     pubDate: ep.pubDate || '',
@@ -299,11 +299,14 @@ export const openDetailsView = openDetailsPage;
 
 function setupContentTypeUI(item, type) {
   const audioUrl = getAudioUrl(item);
+  if (startPlayBtn) {
+    startPlayBtn.disabled = false;
+    startPlayBtn.removeAttribute('title');
+  }
 
   if (type === 'radio') {
     if (badgeType) badgeType.textContent = 'Direkte Radio';
     if (seasonWrapper) seasonWrapper.style.display = 'none';
-    if (loadMoreBtn) loadMoreBtn.style.display = 'none';
     if (episodeListContainer) episodeListContainer.style.display = 'none';
 
     if (startPlayBtn) {
@@ -325,6 +328,7 @@ function setupContentTypeUI(item, type) {
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
 
     if (startPlayBtn) {
+      startPlayBtn.disabled = false;
       startPlayBtn.onclick = () => {
         const first = fetchedEpisodes[0] || { title: item.title, audioUrl: audioUrl, cover: item.cover };
         playSpecificEpisode({
@@ -350,7 +354,6 @@ function setupContentTypeUI(item, type) {
         seasonSelect.value = currentSeason;
         seasonSelect.onchange = (e) => {
           currentSeason = Number(e.target.value);
-          visibleEpisodesCount = EPISODES_PER_PAGE;
           updatePodcastList();
         };
       }
@@ -359,14 +362,24 @@ function setupContentTypeUI(item, type) {
     }
 
     if (startPlayBtn) {
+      const firstEpisode = getFilteredEpisodes()[0];
+      const firstAudioUrl = firstEpisode
+        ? getEpisodeAudioUrl(firstEpisode, 'episoder')
+        : '';
+      const canPlayFirst = isPlayableAudioUrl(firstAudioUrl);
+      startPlayBtn.disabled = !canPlayFirst;
+      startPlayBtn.title = canPlayFirst ? 'Spill av nyeste episode' : 'Ingen lydkilde tilgjengelig';
       startPlayBtn.onclick = () => {
-        const eps = getFilteredEpisodes();
-        const target = eps[0] || { title: item.title, audioUrl: audioUrl, cover: item.cover };
+        const target = getFilteredEpisodes()[0];
+        const targetAudioUrl = target
+          ? getEpisodeAudioUrl(target, 'episoder')
+          : '';
+        if (!isPlayableAudioUrl(targetAudioUrl)) return;
         playSpecificEpisode({
-          title: target.title || item.title,
+          title: target?.title || item.title,
           sub: item.sub || item.author || '',
-          audioUrl: target.audioUrl || audioUrl,
-          cover: target.cover || item.cover || item.coverUrl,
+          audioUrl: targetAudioUrl,
+          cover: target?.cover || item.cover || item.coverUrl,
           type: 'podcast'
         }, 0);
       };
@@ -395,7 +408,6 @@ function renderEpisodesOrChapters(items, unitName) {
   if (!items || items.length === 0) {
     episodeList.innerHTML = `<div class="loading-episodes">Ingen ${unitName} tilgjengelig.</div>`;
     if (badgeEpisodes) badgeEpisodes.textContent = `0 ${unitName}`;
-    if (loadMoreBtn) loadMoreBtn.style.display = 'none';
     return;
   }
 
@@ -403,21 +415,30 @@ function renderEpisodesOrChapters(items, unitName) {
     badgeEpisodes.textContent = `${items.length} ${unitName}`;
   }
 
-  const displayedItems = items.slice(0, visibleEpisodesCount);
   const fallbackCover = currentItem?.cover || currentItem?.coverUrl || currentItem?.image || '';
+  const latestEpisode = unitName === 'episoder'
+    ? fetchedEpisodes.reduce((latest, episode) => {
+        const timestamp = Date.parse(episode.pubDate || '');
+        return Number.isFinite(timestamp) && (!latest || timestamp > Date.parse(latest.pubDate || ''))
+          ? episode
+          : latest;
+      }, null)
+    : null;
 
-  episodeList.innerHTML = displayedItems.map((ep, index) => {
+  episodeList.innerHTML = items.map((ep, index) => {
     const durationText = ep.duration ? parseDuration(ep.duration) : '';
     const descText = escapeHtml(cleanHTML(ep.description || ep.summary || ''));
     const epCover = ep.cover || fallbackCover;
-    const isNew = unitName === 'episoder' && isNewEpisode(ep.pubDate);
+    const isNew = ep === latestEpisode && isNewEpisode(ep.pubDate);
     const episodeTitle = ep.title || `Episode ${index + 1}`;
+    const episodeAudioUrl = getEpisodeAudioUrl(ep, unitName);
+    const canPlay = isPlayableAudioUrl(episodeAudioUrl);
 
     return `
       <div class="episode-item${isNew ? ' is-new' : ''}" data-index="${index}">
         <div class="episode-thumb">
           ${epCover
-            ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
+            ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" loading="lazy" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
             : '<i class="fa-solid fa-podcast"></i>'}
         </div>
         <div class="episode-info">
@@ -428,10 +449,10 @@ function renderEpisodesOrChapters(items, unitName) {
             ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
           </div>
         </div>
-        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="Legg til i kø" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø">
+        <button class="btn-queue-sm" type="button" data-queue-index="${index}" title="${canPlay ? 'Legg til i kø' : 'Ingen lydkilde tilgjengelig'}" aria-label="Legg ${escapeAttr(episodeTitle)} til i kø" ${canPlay ? '' : 'disabled'}>
           <i class="fa-solid fa-plus"></i>
         </button>
-        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(ep.audioUrl || ep.url || '')}" data-title="${escapeAttr(ep.title || '')}" aria-label="Spill av ${escapeAttr(episodeTitle)}">
+        <button class="btn-play-sm" type="button" data-audio="${escapeAttr(episodeAudioUrl)}" data-title="${escapeAttr(episodeTitle)}" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
           <i class="fa-solid fa-play"></i>
         </button>
       </div>
@@ -442,15 +463,17 @@ function renderEpisodesOrChapters(items, unitName) {
     queueBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const idx = Number(queueBtn.getAttribute('data-queue-index'));
-      const selected = displayedItems[idx];
+      const selected = items[idx];
       if (!selected) return;
 
       const added = addToQueue({
+        id: selected.id || selected.title,
         title: selected.title || currentItem.title,
         sub: currentItem.sub || currentItem.author || '',
-        audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
+        audioUrl: getEpisodeAudioUrl(selected, unitName),
         cover: selected.cover || fallbackCover,
-        type: currentItem?.type || 'podcast'
+        type: unitName === 'kapitler' ? 'audiobook' : 'podcast',
+        pubDate: selected.pubDate
       });
 
       showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
@@ -461,31 +484,28 @@ function renderEpisodesOrChapters(items, unitName) {
   episodeRows.forEach((row) => {
     row.addEventListener('click', () => {
       const idx = Number(row.getAttribute('data-index'));
-      const selected = displayedItems[idx];
+      const selected = items[idx];
 
       if (selected) {
+        const audioUrl = getEpisodeAudioUrl(selected, unitName);
+        if (!isPlayableAudioUrl(audioUrl)) return;
         playSpecificEpisode({
           title: selected.title || currentItem.title,
           sub: currentItem.sub || currentItem.author || '',
-          audioUrl: getAudioUrl(selected) || getAudioUrl(currentItem),
+          audioUrl,
           cover: selected.cover || fallbackCover,
-          type: currentItem?.type || 'podcast'
+          type: unitName === 'kapitler' ? 'audiobook' : 'podcast'
         }, 0);
       }
     });
   });
+}
 
-  if (loadMoreBtn) {
-    if (items.length > visibleEpisodesCount) {
-      loadMoreBtn.style.display = 'block';
-      loadMoreBtn.onclick = () => {
-        visibleEpisodesCount += EPISODES_PER_PAGE;
-        renderEpisodesOrChapters(items, unitName);
-      };
-    } else {
-      loadMoreBtn.style.display = 'none';
-    }
+function getEpisodeAudioUrl(episode, unitName) {
+  if (episode?.audioUrl || episode?.audioURL || episode?.enclosure?.link) {
+    return episode.audioUrl || episode.audioURL || episode.enclosure.link;
   }
+  return unitName === 'kapitler' && episode ? getAudioUrl(episode) : '';
 }
 
 function isNewEpisode(pubDate) {
@@ -618,9 +638,11 @@ if (readMoreBtn && descEl) {
     if (descEl.style.maxHeight === 'none') {
       descEl.style.maxHeight = '80px';
       readMoreBtn.textContent = 'Se mer';
+      readMoreBtn.setAttribute('aria-expanded', 'false');
     } else {
       descEl.style.maxHeight = 'none';
       readMoreBtn.textContent = 'Vis mindre';
+      readMoreBtn.setAttribute('aria-expanded', 'true');
     }
   });
 }

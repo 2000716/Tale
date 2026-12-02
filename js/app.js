@@ -13,7 +13,8 @@ import { collection, query, orderBy, onSnapshot, getDocs } from "https://www.gst
 let currentSlideIndex = 0;
 let sectionsUnsubscribe = null;
 let accountFavorites = [];
-const NEW_EPISODE_DAYS = 14;
+const NEW_EPISODE_WINDOW_DAYS = 14;
+const NEW_EPISODE_BADGE_DAYS = 3;
 const AUTOMATIC_PODCAST_SOURCES = [
   {
     title: "Norske barnepodkaster",
@@ -601,11 +602,11 @@ function renderAutomaticPodcastSections() {
   });
 }
 
-function isNewEpisode(pubDate) {
+function isNewEpisode(pubDate, days = NEW_EPISODE_WINDOW_DAYS) {
   const timestamp = Date.parse(pubDate || '');
   if (!Number.isFinite(timestamp)) return false;
   const age = Date.now() - timestamp;
-  return age >= 0 && age <= NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000;
+  return age >= 0 && age <= days * 24 * 60 * 60 * 1000;
 }
 
 async function mapWithConcurrency(items, concurrency, mapper) {
@@ -672,7 +673,7 @@ async function renderNewEpisodesGallery(sectionsList) {
   container.innerHTML = episodes.map((episode, index) => {
     const title = episode.title || 'Ny episode';
     const cover = episode.thumbnail || episode.itunes?.image || episode.enclosure?.thumbnail || episode.podcastCover;
-    const audioUrl = episode.enclosure?.link || episode.link || '';
+    const audioUrl = episode.enclosure?.link || '';
     const itemKey = `new_episode_${index}_${Date.now()}`.replace(/[^a-zA-Z0-9_]/g, '_');
     window[itemKey] = {
       id: `new_${encodeURIComponent(episode.podcastTitle)}_${encodeURIComponent(title)}`,
@@ -688,7 +689,7 @@ async function renderNewEpisodesGallery(sectionsList) {
     return `<div class="book-card new-episode-card" data-item-key="${itemKey}" data-title="${escapeAttr(title)}">
       <div class="book-cover new-episode-cover">
         ${buildCoverMarkup(cover, title)}
-        <span class="new-episode-badge">NY</span>
+        ${index === 0 && isNewEpisode(episode.pubDate, NEW_EPISODE_BADGE_DAYS) ? '<span class="new-episode-badge">NY</span>' : ''}
       </div>
       <div class="book-title">${escapeAttr(title)}</div>
       <div class="book-author">${escapeAttr(episode.podcastTitle)}</div>

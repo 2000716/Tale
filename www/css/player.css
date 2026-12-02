@@ -431,7 +431,6 @@ body:has(#fullscreen-player.active) .player {
 }
 
 .extra-btn {
-  position: relative;
   background: transparent;
   border: none;
   border-radius: 14px;
@@ -471,7 +470,7 @@ body:has(#fullscreen-player.active) .player {
    ========================================== */
 .queue-section {
   width: 100%;
-  max-height: min(42vh, 360px);
+  max-height: 240px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -480,36 +479,58 @@ body:has(#fullscreen-player.active) .player {
   padding-right: 2px;
 }
 
-.queue-entry {
-  display: flex;
-  align-items: stretch;
-  gap: 0.5rem;
-}
-
 .queue-item {
   display: flex;
-  flex: 1;
-  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.65rem 0.85rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.85rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  text-align: left;
-  cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.queue-item:hover,
-.queue-item:active {
+.queue-item:hover {
   background: rgba(174, 194, 247, 0.12);
 }
 
-.queue-item.is-current {
-  border-color: rgba(174, 194, 247, 0.45);
-  background: rgba(174, 194, 247, 0.12);
+.queue-heading {
+  margin: 0.25rem 0;
+  color: #ffffff;
+  font-size: 0.85rem;
+}
+
+.queue-item-play {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+  padding: 0.3rem 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.queue-remove-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.queue-remove-btn:hover {
+  background: rgba(248, 113, 113, 0.15);
+  color: #fca5a5;
 }
 
 .queue-item-title {
@@ -527,51 +548,6 @@ body:has(#fullscreen-player.active) .player {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.queue-remove-btn {
-  display: grid;
-  width: 40px;
-  flex: 0 0 40px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #cbd5e1;
-  cursor: pointer;
-}
-
-.queue-remove-btn:hover {
-  background: rgba(239, 68, 68, 0.15);
-  color: #fecaca;
-}
-
-.queue-empty {
-  padding: 0.75rem 0.25rem;
-  color: #94a3b8;
-  font-size: 0.85rem;
-  text-align: center;
-}
-
-.queue-count {
-  position: absolute;
-  top: 0.15rem;
-  right: 0.25rem;
-  display: grid;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  place-items: center;
-  padding: 0 0.2rem;
-  border: 1px solid #0b112c;
-  border-radius: 999px;
-  background: var(--accent-blue, #aec2f7);
-  color: #070b1e;
-  font-size: 0.62rem;
-  font-weight: 800;
-}
-
-#player-queue-count[hidden] {
-  display: none;
 }
 
 /* ==========================================
@@ -708,9 +684,6 @@ body:has(#fullscreen-player.active) .player {
   margin: 0 auto;
   border-radius: 24px 24px 0 0;
   padding: 12px 20px 32px 20px;
-  max-height: min(85dvh, 760px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   color: #ffffff;
   box-sizing: border-box;
   animation: slideUpSheet 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);

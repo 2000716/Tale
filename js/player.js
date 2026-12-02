@@ -102,7 +102,8 @@ export function addToQueue(epData, { playNext = false } = {}) {
     audioUrl,
     cover: epData.cover || epData.coverUrl || "",
     isRadio: Boolean(epData.isRadio || epData.type === "radio"),
-    type: epData.type || (epData.isRadio ? "radio" : "podcast")
+    type: epData.type || (epData.isRadio ? "radio" : "podcast"),
+    pubDate: epData.pubDate || ""
   };
 
   if (playNext) {
@@ -139,9 +140,13 @@ function renderQueueInSheet() {
 
   queueContainer.style.display = "flex";
 
+  const heading = document.createElement("h4");
+  heading.className = "queue-heading";
+  heading.textContent = `Neste i køen (${queue.length})`;
+  queueContainer.appendChild(heading);
+
   queue.forEach((item, index) => {
-    const row = document.createElement("button");
-    row.type = "button";
+    const row = document.createElement("div");
     row.className = "queue-item";
 
     const textWrap = document.createElement("div");
@@ -158,18 +163,34 @@ function renderQueueInSheet() {
 
     textWrap.append(titleEl, subEl);
 
+    const playButton = document.createElement("button");
+    playButton.type = "button";
+    playButton.className = "queue-item-play";
+    playButton.setAttribute("aria-label", `Spill ${item.title} fra køen`);
     const icon = document.createElement("i");
     icon.className = "fa-solid fa-play";
     icon.style.color = "#AEC2F7";
     icon.style.fontSize = "0.85rem";
+    playButton.append(textWrap, icon);
 
-    row.append(textWrap, icon);
-    row.onclick = () => {
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "queue-remove-btn";
+    removeButton.setAttribute("aria-label", `Fjern ${item.title} fra køen`);
+    removeButton.title = "Fjern fra kø";
+    removeButton.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+
+    playButton.onclick = () => {
       state.queue.splice(index, 1);
       document.getElementById("info-sheet-overlay")?.classList.remove("active");
       playSpecificEpisode(item, 0);
     };
+    removeButton.onclick = () => {
+      state.queue.splice(index, 1);
+      renderQueueInSheet();
+    };
 
+    row.append(playButton, removeButton);
     queueContainer.appendChild(row);
   });
 }

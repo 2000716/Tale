@@ -5,6 +5,7 @@ export const state = {
   currentUser: null,
   currentProfile: null,
   userHistory: {},
+  queue: [],
   selectedItem: null, // Endret fra {} til null for enklere sjekker
   searchTimeout: null,
   isSignUp: false

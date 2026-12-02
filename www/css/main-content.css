@@ -427,7 +427,7 @@ main, .content-container {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #dc2626;
+  background: var(--accent-blue, #AEC2F7);
   color: #ffffff;
   font-size: 0.62rem;
   font-weight: 800;

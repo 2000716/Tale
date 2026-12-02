@@ -4,6 +4,8 @@ const API_ROOT = "https://itunes.apple.com";
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL = 12 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT = 10000;
+export const APPLE_PODCAST_EPISODES_LIMIT = 200;
+const DEFAULT_EPISODE_LIMIT = 50;
 const inFlightRequests = new Map();
 
 export async function searchApplePodcasts(term, { country = "NO", limit = 20 } = {}) {
@@ -29,14 +31,20 @@ export async function searchApplePodcasts(term, { country = "NO", limit = 20 } =
   });
 }
 
-export async function fetchApplePodcastEpisodes(podcast) {
+export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISODE_LIMIT } = {}) {
   const collectionId = await resolveAppleCollectionId(podcast);
-  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${collectionId}`;
+  const country = String(podcast?.country || "NO").toUpperCase();
+  const requestedLimit = Number(limit);
+  const episodeLimit = Math.max(
+    1,
+    Math.min(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : DEFAULT_EPISODE_LIMIT, APPLE_PODCAST_EPISODES_LIMIT)
+  );
+  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${country}_${collectionId}_${episodeLimit}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.items)) return cached;
 
   return requestOnce(cacheKey, async () => {
-    const url = `${API_ROOT}/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&limit=50`;
+    const url = `${API_ROOT}/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&limit=${episodeLimit}&country=${encodeURIComponent(country)}`;
     const data = await fetchAppleJson(url);
     if (!Array.isArray(data.results) || !data.results.length || data.resultCount === 0) {
       throw new Error(`Apple Podcasts fant ikke podkasten ${collectionId}.`);
