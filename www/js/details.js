@@ -6,6 +6,7 @@ import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www
 import { shareContent, showActionToast } from './content-actions.js';
 import { FEATURES } from './features.js';
 import { APPLE_PODCAST_EPISODES_LIMIT, fetchApplePodcastEpisodes } from './apple-podcasts.js';
+import { fetchPodcastFeedDescription } from './podcast-feed.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -14,6 +15,12 @@ function escapeAttr(value) {
     .replace(/'/g, '&#39;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function getItemDescription(item) {
+  const value = item.desc || item.description || item.summary || item.about || '';
+  const description = typeof value === 'string' ? value : String(value || '');
+  return description.includes('Hentet via Apple Podcast API') ? '' : description;
 }
 
 // Konfigurasjon og tilstand
@@ -75,11 +82,7 @@ export async function openDetailsPage(item) {
   // 1. Vis tittel, bilde og beskrivelse med en gang fra kortet
   const itemTitle = item.title || item.name || 'Uten tittel';
   const itemSub = item.sub || item.subtitle || item.author || item.publisher || item.host || '';
-  let rawDesc = item.desc || item.description || item.summary || item.about || '';
-
-  if (rawDesc.includes('Hentet via Apple Podcast API')) {
-    rawDesc = '';
-  }
+  const rawDesc = getItemDescription(item);
 
   const imageUrl = item.cover || item.coverUrl || item.image || item.imageUrl || '';
   if (sourceLink) {
@@ -99,7 +102,7 @@ export async function openDetailsPage(item) {
 
   if (titleEl) titleEl.textContent = itemTitle;
   if (subEl) subEl.textContent = itemSub;
-  if (descEl) descEl.textContent = cleanHTML(rawDesc || 'Henter informasjon...');
+  setDescription(rawDesc || 'Henter informasjon...');
 
   if (coverContainer) {
     if (imageUrl) {
@@ -107,12 +110,6 @@ export async function openDetailsPage(item) {
     } else {
       coverContainer.innerHTML = `<div class="details-cover-fallback"><i class="fa-solid fa-headphones"></i></div>`;
     }
-  }
-
-  if (descEl && readMoreBtn) {
-    descEl.style.maxHeight = '80px';
-    readMoreBtn.style.display = 'block';
-    readMoreBtn.textContent = 'Se mer';
   }
 
   if (detailsPage) {
@@ -131,21 +128,30 @@ export async function openDetailsPage(item) {
     fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
+      const hasDescription = Boolean(
+        feedData.feed?.description || rawDesc
+      );
+      if (!hasDescription && feedData.feed?.feedUrl) {
+        fetchPodcastFeedDescription(feedData.feed.feedUrl).then(description => {
+          if (requestId !== detailsRequestId) return;
+          setDescription(description);
+        }).catch(error => {
+          if (requestId !== detailsRequestId) return;
+          console.warn('Kunne ikke hente podkastbeskrivelsen fra RSS-feeden:', error);
+          setDescription('Ingen beskrivelse tilgjengelig.');
+        });
+      }
       setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
       console.warn('Apple Podcasts-oppslaget feilet:', error);
-      if (descEl) {
-        descEl.textContent = cleanHTML(rawDesc) || 'Ingen beskrivelse tilgjengelig.';
-      }
+      setDescription(cleanHTML(rawDesc) || 'Ingen beskrivelse tilgjengelig.');
       setupContentTypeUI(item, contentType);
     });
     return;
   }
 
-  if (descEl && !rawDesc) {
-    descEl.textContent = 'Ingen beskrivelse tilgjengelig.';
-  }
+  if (!rawDesc) setDescription('Ingen beskrivelse tilgjengelig.');
 
   if (item.episodes && Array.isArray(item.episodes)) {
     fetchedEpisodes = item.episodes;
@@ -182,9 +188,8 @@ export async function openDetailsPage(item) {
 
 function applyPodcastFeed(data, item, imageUrl) {
   const appleDescription = data.feed?.description || data.feed?.summary || '';
-  if (descEl) {
-    descEl.textContent = cleanHTML(appleDescription || item.desc || item.description || item.summary || '') || 'Ingen beskrivelse tilgjengelig.';
-  }
+  const description = appleDescription || getItemDescription(item);
+  setDescription(description || (data.feed?.feedUrl ? 'Henter beskrivelse...' : 'Ingen beskrivelse tilgjengelig.'));
 
   const feedTitle = typeof data.feed?.title === 'string' ? data.feed.title.trim() : '';
   if (feedTitle && titleEl) titleEl.textContent = feedTitle;
@@ -235,6 +240,23 @@ function applyPodcastFeed(data, item, imageUrl) {
   if (!fetchedSeasons.includes(currentSeason)) {
     currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
   }
+}
+
+function setDescription(value) {
+  if (!descEl) return;
+  descEl.textContent = cleanHTML(value) || 'Ingen beskrivelse tilgjengelig.';
+  descEl.style.maxHeight = '80px';
+  if (readMoreBtn) {
+    readMoreBtn.textContent = 'Se mer';
+    readMoreBtn.setAttribute('aria-expanded', 'false');
+    readMoreBtn.style.display = 'none';
+    requestAnimationFrame(updateReadMoreVisibility);
+  }
+}
+
+function updateReadMoreVisibility() {
+  if (!descEl || !readMoreBtn) return;
+  readMoreBtn.style.display = descEl.scrollHeight > descEl.clientHeight + 1 ? 'block' : 'none';
 }
 
 function normalizeSeason(value) {
@@ -639,10 +661,12 @@ if (readMoreBtn && descEl) {
       descEl.style.maxHeight = '80px';
       readMoreBtn.textContent = 'Se mer';
       readMoreBtn.setAttribute('aria-expanded', 'false');
+      requestAnimationFrame(updateReadMoreVisibility);
     } else {
       descEl.style.maxHeight = 'none';
       readMoreBtn.textContent = 'Vis mindre';
       readMoreBtn.setAttribute('aria-expanded', 'true');
+      readMoreBtn.style.display = 'block';
     }
   });
 }

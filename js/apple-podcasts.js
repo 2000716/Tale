@@ -39,7 +39,7 @@ export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISO
     1,
     Math.min(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : DEFAULT_EPISODE_LIMIT, APPLE_PODCAST_EPISODES_LIMIT)
   );
-  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_${country}_${collectionId}_${episodeLimit}`;
+  const cacheKey = `${APPLE_CACHE_PREFIX}episodes_v2_${country}_${collectionId}_${episodeLimit}`;
   const cached = readCache(cacheKey);
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.items)) return cached;
 
@@ -59,6 +59,7 @@ export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISO
     const feed = {
       title: collection?.collectionName || podcast?.title || podcast?.name || "",
       description: collection?.description || podcast?.description || podcast?.desc || "",
+      feedUrl: collection?.feedUrl || podcast?.feedUrl || "",
       link: collection?.collectionViewUrl || podcast?.appleUrl || "",
       image: collection?.artworkUrl600 || collection?.artworkUrl100 || podcast?.cover || podcast?.coverUrl || "",
       author: collection?.artistName || podcast?.sub || podcast?.author || podcast?.artistName || "",

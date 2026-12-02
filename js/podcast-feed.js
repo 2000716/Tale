@@ -1,4 +1,5 @@
 const FEED_CACHE_TTL = 15 * 60 * 1000;
+const FEED_DESCRIPTION_CACHE_TTL = 6 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT = 8000;
 const MAX_FEED_ITEMS = 1000;
 const inFlightRequests = new Map();
@@ -28,6 +29,60 @@ export function getCachedPodcastFeed(rssUrl) {
     }
     return null;
   }
+}
+
+export async function fetchPodcastFeedDescription(rssUrl) {
+  if (typeof rssUrl !== "string" || !rssUrl.trim()) {
+    throw new Error("Podkasten mangler en RSS-adresse.");
+  }
+  rssUrl = rssUrl.trim();
+
+  const cachedFeed = getCachedPodcastFeed(rssUrl);
+  if (cachedFeed?.feed?.description) return cachedFeed.feed.description;
+
+  const cacheKey = `tale_feed_description_${encodeURIComponent(rssUrl)}`;
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+    if (cached?.expiresAt > Date.now() && cached.description) return cached.description;
+  } catch (error) {
+    console.warn("Kunne ikke lese bufret podkastbeskrivelse:", error);
+  }
+
+  const errors = [];
+  try {
+    const data = await fetchWithTimeout(
+      `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}&count=1`,
+      response => response.json()
+    );
+    if (data?.status === "ok") {
+      const description = data.feed?.description || data.feed?.summary || "";
+      if (description) return cachePodcastDescription(cacheKey, description);
+      errors.push(new Error("RSS-feeden inneholder ingen beskrivelse."));
+    } else {
+      errors.push(new Error(data?.message || "RSS-tjenesten returnerte ugyldige data."));
+    }
+  } catch (error) {
+    errors.push(error);
+  }
+
+  for (const createProxyUrl of FEED_PROXIES) {
+    try {
+      const xmlText = await fetchWithTimeout(
+        createProxyUrl(rssUrl),
+        response => response.text(),
+        "RSS-reserven"
+      );
+      const xml = new DOMParser().parseFromString(xmlText, "text/xml");
+      const feed = parseXmlFeed(xml, { includeItems: false }).feed;
+      const description = feed.description || "";
+      if (description) return cachePodcastDescription(cacheKey, description);
+      errors.push(new Error("RSS-feeden inneholder ingen beskrivelse."));
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  throw new Error(`Kunne ikke hente podkastbeskrivelsen: ${errors.map(error => error.message).join("; ")}`);
 }
 
 export function fetchPodcastFeed(rssUrl) {
@@ -100,7 +155,7 @@ async function fetchWithTimeout(url, readBody, serviceName = "RSS-tjenesten") {
   }
 }
 
-function parseXmlFeed(xml) {
+function parseXmlFeed(xml, { includeItems = true } = {}) {
   if (xml.querySelector("parsererror")) throw new Error("RSS-feedens XML kunne ikke leses.");
 
   const channel = findDescendant(xml.documentElement, "channel")
@@ -118,11 +173,25 @@ function parseXmlFeed(xml) {
     author: childText(channel, "author") || childText(channel, "creator") || childText(channel, "name"),
     category: childText(channel, "category")
   };
-  const items = [...childElements(channel, "item"), ...childElements(channel, "entry")]
-    .slice(0, MAX_FEED_ITEMS)
-    .map(parseXmlItem);
+  const items = includeItems
+    ? [...childElements(channel, "item"), ...childElements(channel, "entry")]
+      .slice(0, MAX_FEED_ITEMS)
+      .map(parseXmlItem)
+    : [];
 
   return { feed, items };
+}
+
+function cachePodcastDescription(cacheKey, description) {
+  try {
+    localStorage.setItem(cacheKey, JSON.stringify({
+      description,
+      expiresAt: Date.now() + FEED_DESCRIPTION_CACHE_TTL
+    }));
+  } catch (error) {
+    console.warn("Kunne ikke lagre podkastbeskrivelse lokalt:", error);
+  }
+  return description;
 }
 
 function parseXmlItem(element) {
