@@ -957,6 +957,11 @@
 #details-page {
   padding-right: 1rem;
   padding-left: 1rem;
+  padding-top: calc(3.75rem + env(safe-area-inset-top));
+}
+
+#details-page .details-close-btn {
+  top: calc(3.75rem + env(safe-area-inset-top));
 }
 
 #details-page .details-content {
@@ -967,13 +972,13 @@
   flex-direction: row;
   align-items: center;
   gap: 1rem;
-  padding-top: 2.75rem;
+  padding-top: 2.5rem;
   margin-bottom: 0;
 }
 
 #details-page .details-cover-container {
-  width: clamp(100px, 31vw, 138px);
-  height: clamp(100px, 31vw, 138px);
+  width: clamp(132px, 42vw, 184px);
+  height: clamp(132px, 42vw, 184px);
   aspect-ratio: 1;
   margin: 0;
   border-radius: 12px;
@@ -1023,7 +1028,8 @@
 
 #details-page .btn-primary {
   width: auto;
-  min-height: 46px;
+  min-width: 0;
+  min-height: 52px;
   flex: 1;
   padding: 0.75rem 1.25rem;
   border-radius: 999px;
@@ -1134,6 +1140,69 @@
 #details-page .episode-footer-meta {
   font-size: 0.72rem;
   opacity: 0.7;
+}
+
+#details-page .episode-season {
+  border-bottom: 1px solid rgba(11, 17, 44, 0.12);
+}
+
+#details-page .episode-season > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.9rem 0.15rem;
+  color: #0b112c;
+  font-size: 0.94rem;
+  font-weight: 750;
+  list-style: none;
+  cursor: pointer;
+}
+
+#details-page .episode-season > summary::-webkit-details-marker {
+  display: none;
+}
+
+#details-page .episode-season > summary::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.18s ease;
+}
+
+#details-page .episode-season[open] > summary::after {
+  transform: rotate(225deg) translate(-2px, -1px);
+}
+
+#details-page .episode-season-count {
+  color: rgba(11, 17, 44, 0.58);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+#details-page .episode-progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7ebf5;
+}
+
+#details-page .episode-progress[hidden] {
+  display: none;
+}
+
+#details-page .episode-progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-blue);
+  transition: width 0.2s linear;
 }
 
 #details-page .btn-play-sm,

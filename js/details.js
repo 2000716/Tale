@@ -1,5 +1,5 @@
 import { playSpecificEpisode, getAudioUrl, addToQueue, isPlayableAudioUrl } from './player.js';
-import { state } from './state.js';
+import { state, globalAudio } from './state.js';
 import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
 import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
@@ -26,7 +26,6 @@ function getItemDescription(item) {
 // Konfigurasjon og tilstand
 const NEW_EPISODE_DAYS = 3;
 let currentItem = null;
-let currentSeason = 1;
 let fetchedEpisodes = [];
 let fetchedSeasons = [];
 let currentPodcastFeed = {};
@@ -53,8 +52,6 @@ const recommendationsContainer = document.querySelector('.recommendations-contai
 const episodeListContainer = document.querySelector('.episode-list-container');
 const episodeList = document.getElementById('episode-list');
 const badgeEpisodes = document.getElementById('details-badge-episodes');
-const seasonWrapper = document.getElementById('season-select-wrapper');
-const seasonSelect = document.getElementById('season-select');
 
 /**
  * Åpner detaljsiden og fyller ut data umiddelbart
@@ -232,9 +229,6 @@ function applyPodcastFeed(data, item, imageUrl) {
 
   fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
     .sort((a, b) => a - b);
-  if (!fetchedSeasons.includes(currentSeason)) {
-    currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
-  }
   renderPodcastFacts(item);
 }
 
@@ -263,9 +257,6 @@ function applyRssPodcastFeed(data, item, imageUrl) {
   if (rssEpisodes.length) fetchedEpisodes = rssEpisodes;
   fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
     .sort((a, b) => a - b);
-  if (!fetchedSeasons.includes(currentSeason)) {
-    currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
-  }
   renderPodcastFacts(item);
 }
 
@@ -401,7 +392,6 @@ function setupContentTypeUI(item, type) {
 
   if (type === 'radio') {
     if (badgeType) badgeType.textContent = 'Direkte Radio';
-    if (seasonWrapper) seasonWrapper.style.display = 'none';
     if (episodeListContainer) episodeListContainer.style.display = 'none';
 
     if (startPlayBtn) {
@@ -419,7 +409,6 @@ function setupContentTypeUI(item, type) {
 
   } else if (type === 'audiobook') {
     if (badgeType) badgeType.textContent = 'Lydbok';
-    if (seasonWrapper) seasonWrapper.style.display = 'none';
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
 
     if (startPlayBtn) {
@@ -442,20 +431,6 @@ function setupContentTypeUI(item, type) {
     if (badgeType) badgeType.textContent = 'Podkast';
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
 
-    if (fetchedSeasons.length > 1) {
-      if (seasonWrapper) seasonWrapper.style.display = 'block';
-      if (seasonSelect) {
-        seasonSelect.innerHTML = fetchedSeasons.map(s => `<option value="${s}">Sesong ${s}</option>`).join('');
-        seasonSelect.value = currentSeason;
-        seasonSelect.onchange = (e) => {
-          currentSeason = Number(e.target.value);
-          updatePodcastList();
-        };
-      }
-    } else {
-      if (seasonWrapper) seasonWrapper.style.display = 'none';
-    }
-
     if (startPlayBtn) {
       const firstEpisode = getFilteredEpisodes()[0];
       const firstAudioUrl = firstEpisode
@@ -471,6 +446,7 @@ function setupContentTypeUI(item, type) {
           : '';
         if (!isPlayableAudioUrl(targetAudioUrl)) return;
         playSpecificEpisode({
+          id: target?.id || target?.title || item.title,
           title: target?.title || item.title,
           sub: item.sub || item.author || '',
           audioUrl: targetAudioUrl,
@@ -485,10 +461,6 @@ function setupContentTypeUI(item, type) {
 }
 
 function getFilteredEpisodes() {
-  if (!fetchedEpisodes || fetchedEpisodes.length === 0) return [];
-  if (fetchedSeasons.length > 1) {
-    return fetchedEpisodes.filter(ep => ep.season === currentSeason);
-  }
   return fetchedEpisodes;
 }
 
@@ -520,7 +492,7 @@ function renderEpisodesOrChapters(items, unitName) {
       }, null)
     : null;
 
-  episodeList.innerHTML = items.map((ep, index) => {
+  const renderEpisode = (ep, index) => {
     const durationText = ep.duration ? parseDuration(ep.duration) : '';
     const descText = escapeHtml(cleanHTML(ep.description || ep.summary || ''));
     const epCover = ep.cover || fallbackCover;
@@ -543,6 +515,9 @@ function renderEpisodesOrChapters(items, unitName) {
             ${durationText ? `<span><i class="fa-regular fa-clock"></i> ${durationText}</span>` : ''}
             ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
           </div>
+          <div class="episode-progress" role="progressbar" aria-label="Avspillingsfremdrift for ${escapeAttr(episodeTitle)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+            <span></span>
+          </div>
         </div>
         <div class="episode-actions">
           <button class="btn-play-sm" type="button" data-audio="${escapeAttr(episodeAudioUrl)}" data-title="${escapeAttr(episodeTitle)}" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
@@ -560,7 +535,41 @@ function renderEpisodesOrChapters(items, unitName) {
         </div>
       </div>
     `;
-  }).join('');
+  };
+
+  if (unitName === 'episoder' && fetchedSeasons.length > 0) {
+    const indexedEpisodes = items.map((episode, index) => ({ episode, index }));
+    const seasons = fetchedSeasons.slice().sort((left, right) => right - left).map(season => ({
+      season,
+      episodes: indexedEpisodes.filter(({ episode }) => episode.season === season)
+    })).filter(group => group.episodes.length);
+    const unseasoned = indexedEpisodes.filter(({ episode }) => !Number.isInteger(episode.season));
+    if (unseasoned.length) seasons.push({ season: null, episodes: unseasoned });
+    const newestSeason = fetchedSeasons[fetchedSeasons.length - 1];
+
+    episodeList.innerHTML = seasons.map(group => `
+      <details class="episode-season" data-season="${group.season ?? ''}" ${group.season === newestSeason ? 'open' : ''}>
+        <summary>
+          <span>${group.season === null ? 'Andre episoder' : `Sesong ${group.season}`}</span>
+          <span class="episode-season-count">${group.episodes.length} episoder</span>
+        </summary>
+        <div class="episode-season-list">
+          ${group.episodes.map(({ episode, index }) => renderEpisode(episode, index)).join('')}
+        </div>
+      </details>
+    `).join('');
+
+    episodeList.querySelectorAll('.episode-season').forEach(seasonGroup => {
+      seasonGroup.addEventListener('toggle', () => {
+        if (!seasonGroup.open) return;
+        episodeList.querySelectorAll('.episode-season[open]').forEach(otherSeason => {
+          if (otherSeason !== seasonGroup) otherSeason.open = false;
+        });
+      });
+    });
+  } else {
+    episodeList.innerHTML = items.map(renderEpisode).join('');
+  }
 
   episodeList.querySelectorAll('.btn-episode-menu').forEach((menuButton) => {
     menuButton.addEventListener('click', (event) => {
@@ -613,6 +622,7 @@ function renderEpisodesOrChapters(items, unitName) {
         const audioUrl = getEpisodeAudioUrl(selected, unitName);
         if (!isPlayableAudioUrl(audioUrl)) return;
         playSpecificEpisode({
+          id: selected.id || selected.title,
           title: selected.title || currentItem.title,
           sub: currentItem.sub || currentItem.author || '',
           audioUrl,
@@ -622,7 +632,39 @@ function renderEpisodesOrChapters(items, unitName) {
       }
     });
   });
+
+  updateEpisodeProgress();
 }
+
+function updateEpisodeProgress() {
+  if (!episodeList) return;
+  const selected = state.selectedItem;
+  const duration = globalAudio.duration;
+  const hasProgress = Number.isFinite(duration) && duration > 0;
+  const progress = hasProgress
+    ? Math.max(0, Math.min(100, (globalAudio.currentTime / duration) * 100))
+    : 0;
+
+  episodeList.querySelectorAll('.episode-item').forEach(row => {
+    const episode = fetchedEpisodes[Number(row.dataset.index)];
+    const isPlayingEpisode = Boolean(
+      selected && episode && (
+        selected.id === (episode.id || episode.title) ||
+        selected.audioUrl === getEpisodeAudioUrl(episode, 'episoder')
+      )
+    );
+    const progressBar = row.querySelector('.episode-progress');
+    if (!progressBar) return;
+    progressBar.hidden = !isPlayingEpisode || !hasProgress;
+    if (!isPlayingEpisode || !hasProgress) return;
+    progressBar.setAttribute('aria-valuenow', String(Math.round(progress)));
+    progressBar.querySelector('span').style.width = `${progress}%`;
+  });
+}
+
+['timeupdate', 'loadedmetadata', 'durationchange', 'play', 'pause', 'emptied'].forEach(eventName => {
+  globalAudio.addEventListener(eventName, updateEpisodeProgress);
+});
 
 function getEpisodeAudioUrl(episode, unitName) {
   if (episode?.audioUrl || episode?.audioURL || episode?.enclosure?.link) {
