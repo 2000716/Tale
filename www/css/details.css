@@ -990,11 +990,13 @@
 #details-page {
   padding-right: 1rem;
   padding-left: 1rem;
-  padding-top: calc(3.75rem + env(safe-area-inset-top));
+  padding-top: calc(4rem + env(safe-area-inset-top));
 }
 
 #details-page .details-close-btn {
-  top: calc(3.75rem + env(safe-area-inset-top));
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: 0.75rem;
+  left: auto;
 }
 
 #details-page .details-content {
@@ -1005,7 +1007,7 @@
   flex-direction: row;
   align-items: center;
   gap: 1rem;
-  padding-top: 2.5rem;
+  padding-top: 0;
   margin-bottom: 0;
 }
 

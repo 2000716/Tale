@@ -137,40 +137,48 @@ export async function openDetailsPage(item) {
     fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
-      setDetailsLoading(false);
       if (feedData.feed?.feedUrl) {
         const cachedRssData = getCachedPodcastFeed(feedData.feed.feedUrl);
         if (cachedRssData) {
           applyRssPodcastFeed(cachedRssData, item, imageUrl);
         }
-        fetchPodcastFeed(feedData.feed.feedUrl).then(rssData => {
+        const rssLoad = fetchPodcastFeed(feedData.feed.feedUrl).then(rssData => {
           if (requestId !== detailsRequestId) return;
-          isPodcastFeedLoading = false;
           applyRssPodcastFeed(rssData, item, imageUrl);
-          setupContentTypeUI(item, contentType);
         }).catch(error => {
           if (requestId !== detailsRequestId) return;
-          isPodcastFeedLoading = false;
           console.warn('Kunne ikke hente RSS-episodene:', error);
+        });
+        const hasDescription = Boolean(
+          feedData.feed?.description || rawDesc || cachedRssData?.feed?.description
+        );
+        const descriptionLoad = !hasDescription
+          ? fetchPodcastFeedDescription(feedData.feed.feedUrl).then(description => {
+              if (requestId !== detailsRequestId) return;
+              setDescription(description);
+            }).catch(error => {
+              if (requestId !== detailsRequestId) return;
+              console.warn('Kunne ikke hente podkastbeskrivelsen fra RSS-feeden:', error);
+              if (!currentPodcastFeed.description && !currentPodcastFeed.summary && !rawDesc) {
+                setDescription('Ingen beskrivelse tilgjengelig.');
+              }
+            })
+          : Promise.resolve();
+        setupContentTypeUI(item, contentType);
+        Promise.all([rssLoad, descriptionLoad]).then(() => {
+          if (requestId !== detailsRequestId) return;
+          isPodcastFeedLoading = false;
           setupContentTypeUI(item, contentType);
+          setDetailsLoading(false);
         });
       } else {
         isPodcastFeedLoading = false;
-      }
-      const hasDescription = Boolean(
-        feedData.feed?.description || rawDesc
-      );
-      if (!hasDescription && feedData.feed?.feedUrl) {
-        fetchPodcastFeedDescription(feedData.feed.feedUrl).then(description => {
-          if (requestId !== detailsRequestId) return;
-          setDescription(description);
-        }).catch(error => {
-          if (requestId !== detailsRequestId) return;
-          console.warn('Kunne ikke hente podkastbeskrivelsen fra RSS-feeden:', error);
+        if (!feedData.feed?.description && !rawDesc) {
           setDescription('Ingen beskrivelse tilgjengelig.');
-        });
+        }
+        setupContentTypeUI(item, contentType);
+        setDetailsLoading(false);
       }
-      setupContentTypeUI(item, contentType);
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
       console.warn('Apple Podcasts-oppslaget feilet:', error);
@@ -278,6 +286,8 @@ function applyPodcastFeed(data, item, imageUrl) {
 
 function applyRssPodcastFeed(data, item, imageUrl) {
   currentPodcastFeed = { ...currentPodcastFeed, ...(data.feed || {}) };
+  const feedDescription = data.feed?.description || data.feed?.summary || '';
+  if (feedDescription) setDescription(feedDescription);
   const appleEpisodes = new Map(fetchedEpisodes.map(episode => [
     normalizeEpisodeTitle(episode.title),
     episode
@@ -397,7 +407,9 @@ function renderPodcastFacts(item) {
 
 function updateDetailsMetaRowVisibility() {
   if (!detailsMetaRow) return;
-  detailsMetaRow.hidden = Boolean(sourceLink?.hidden && fetchedSeasons.length === 0 && !isPodcastFeedLoading);
+  detailsMetaRow.hidden = Boolean(
+    sourceLink?.hidden && (fetchedSeasons.length === 0 || isPodcastFeedLoading)
+  );
 }
 
 function renderRecommendations(item) {
@@ -485,7 +497,7 @@ function setupContentTypeUI(item, type) {
   } else {
     if (badgeType) badgeType.textContent = 'Podkast';
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
-    if (seasonWrapper && seasonSelect && fetchedSeasons.length) {
+    if (seasonWrapper && seasonSelect && fetchedSeasons.length && !isPodcastFeedLoading) {
       seasonWrapper.style.display = 'flex';
       seasonSelect.disabled = false;
       const options = fetchedSeasons
@@ -504,10 +516,6 @@ function setupContentTypeUI(item, type) {
           : Number(seasonSelect.value);
         updatePodcastList();
       };
-    } else if (seasonWrapper && seasonSelect && isPodcastFeedLoading) {
-      seasonWrapper.style.display = 'flex';
-      seasonSelect.innerHTML = '<option value="">Laster sesonger...</option>';
-      seasonSelect.disabled = true;
     } else if (seasonWrapper) {
       seasonWrapper.style.display = 'none';
     }
