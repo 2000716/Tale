@@ -47,39 +47,6 @@
   pointer-events: auto;
 }
 
-#details-page .details-loader {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 0.85rem;
-  background: var(--storytel-bg);
-  color: var(--storytel-text-main);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-#details-page .details-loader[hidden] {
-  display: none;
-}
-
-#details-page .details-loader-spinner {
-  width: 42px;
-  height: 42px;
-  border: 3px solid rgba(48, 101, 218, 0.18);
-  border-top-color: var(--accent-blue);
-  border-radius: 50%;
-  animation: details-loader-spin 0.8s linear infinite;
-}
-
-@keyframes details-loader-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 #details-page .details-close-btn {
   position: absolute;
   z-index: 11;
@@ -458,6 +425,57 @@
   padding-top: 0.75rem;
   display: flex;
   flex-direction: column;
+}
+
+#details-page .episode-skeleton-list {
+  display: flex;
+  flex-direction: column;
+}
+
+#details-page .episode-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0.85rem 0.6rem;
+  border-bottom: 1px solid var(--storytel-border);
+}
+
+#details-page .episode-skeleton-cover,
+#details-page .episode-skeleton-copy i {
+  background: linear-gradient(90deg, rgba(174, 194, 247, 0.08), rgba(174, 194, 247, 0.18), rgba(174, 194, 247, 0.08));
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+#details-page .episode-skeleton-cover {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+#details-page .episode-skeleton-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+#details-page .episode-skeleton-copy i {
+  display: block;
+  height: 0.65rem;
+}
+
+#details-page .episode-skeleton-copy i:first-child {
+  width: 45%;
+}
+
+#details-page .episode-skeleton-copy i:nth-child(2) {
+  width: 88%;
+}
+
+#details-page .episode-skeleton-copy i:last-child {
+  width: 65%;
 }
 
 #details-page[data-type="radio"] .episode-list-container {

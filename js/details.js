@@ -38,7 +38,6 @@ let isPodcastFeedLoading = false;
 
 // DOM-elementer fra index.html
 const detailsPage = document.getElementById('details-page');
-const detailsLoader = document.getElementById('details-loader');
 const closeDetailsButton = document.getElementById('details-close-btn');
 const coverContainer = document.getElementById('details-cover-container');
 const badgeType = document.getElementById('details-badge-type');
@@ -87,13 +86,6 @@ export async function openDetailsPage(item) {
   isPodcastFeedLoading = contentType === 'podcast';
   syncFavoriteButton(item);
 
-  const isLoadingRemoteContent = contentType === 'podcast'
-    || (contentType === 'audiobook'
-      && !Array.isArray(item.episodes)
-      && !Array.isArray(item.chapters)
-      && Boolean(item.archiveIdentifier));
-  setDetailsLoading(isLoadingRemoteContent);
-
   if (detailsPage) {
     detailsPage.setAttribute('data-type', contentType);
   }
@@ -130,10 +122,7 @@ export async function openDetailsPage(item) {
 
   if (contentType === 'podcast') {
     setupContentTypeUI(item, contentType);
-    if (episodeList) {
-      episodeList.innerHTML = `<div class="loading-episodes">Henter episoder og informasjon...</div>`;
-      if (badgeEpisodes) badgeEpisodes.textContent = 'Henter episoder...';
-    }
+    renderEpisodeSkeletons('episoder');
 
     fetchApplePodcastEpisodes(item, {
       limit: APPLE_PODCAST_EPISODES_LIMIT,
@@ -179,7 +168,6 @@ export async function openDetailsPage(item) {
           if (requestId !== detailsRequestId) return;
           isPodcastFeedLoading = false;
           setupContentTypeUI(item, contentType);
-          setDetailsLoading(false);
         });
       } else {
         isPodcastFeedLoading = false;
@@ -187,13 +175,11 @@ export async function openDetailsPage(item) {
           setDescription('Ingen beskrivelse tilgjengelig.');
         }
         setupContentTypeUI(item, contentType);
-        setDetailsLoading(false);
       }
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
       console.warn('Apple Podcasts-oppslaget feilet:', error);
       isPodcastFeedLoading = false;
-      setDetailsLoading(false);
       setDescription(cleanHTML(rawDesc) || 'Ingen beskrivelse tilgjengelig.');
       setupContentTypeUI(item, contentType);
     });
@@ -207,12 +193,13 @@ export async function openDetailsPage(item) {
   } else if (item.chapters && Array.isArray(item.chapters)) {
     fetchedEpisodes = item.chapters;
   } else if (contentType === 'audiobook' && item.archiveIdentifier) {
+    setupContentTypeUI(item, contentType);
+    renderEpisodeSkeletons('kapitler');
     try {
       const res = await fetch(`https://archive.org/metadata/${encodeURIComponent(item.archiveIdentifier)}`);
       if (!res.ok) throw new Error(`Internet Archive svarte med ${res.status}`);
       const data = await res.json();
       if (requestId !== detailsRequestId) return;
-      setDetailsLoading(false);
       const files = (data.files || [])
         .filter(file => /\.(mp3|m4b)$/i.test(file.name || ''))
         .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
@@ -224,7 +211,6 @@ export async function openDetailsPage(item) {
         duration: file.length || ''
       }));
     } catch (err) {
-      setDetailsLoading(false);
       console.error('Kunne ikke hente lydbok fra Internet Archive:', err);
     }
   } else {
@@ -237,9 +223,15 @@ export async function openDetailsPage(item) {
   renderRecommendations(item);
 }
 
-function setDetailsLoading(isLoading) {
-  if (detailsLoader) detailsLoader.hidden = !isLoading;
-  if (detailsPage) detailsPage.setAttribute('aria-busy', String(isLoading));
+function renderEpisodeSkeletons(unitName) {
+  if (!episodeList) return;
+  episodeList.setAttribute('aria-busy', 'true');
+  if (badgeEpisodes) badgeEpisodes.textContent = `Henter ${unitName}...`;
+  episodeList.innerHTML = `<div class="episode-skeleton-list" role="status" aria-label="Henter ${unitName}">
+    <div class="episode-skeleton" aria-hidden="true"><span class="episode-skeleton-cover"></span><span class="episode-skeleton-copy"><i></i><i></i><i></i></span></div>
+    <div class="episode-skeleton" aria-hidden="true"><span class="episode-skeleton-cover"></span><span class="episode-skeleton-copy"><i></i><i></i><i></i></span></div>
+    <div class="episode-skeleton" aria-hidden="true"><span class="episode-skeleton-cover"></span><span class="episode-skeleton-copy"><i></i><i></i><i></i></span></div>
+  </div>`;
 }
 
 function applyPodcastFeed(data, item, imageUrl) {
@@ -591,6 +583,7 @@ function updatePodcastList() {
 
 function renderEpisodesOrChapters(items, unitName) {
   if (!episodeList) return;
+  episodeList.setAttribute('aria-busy', 'false');
 
   if (!items || items.length === 0) {
     displayedEpisodes = [];
