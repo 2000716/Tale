@@ -6,7 +6,7 @@ import { deleteDoc, doc, getDoc, getDocs, setDoc, collection } from 'https://www
 import { shareContent, showActionToast } from './content-actions.js';
 import { FEATURES } from './features.js';
 import { APPLE_PODCAST_EPISODES_LIMIT, fetchApplePodcastEpisodes } from './apple-podcasts.js';
-import { fetchPodcastFeed, fetchPodcastFeedDescription } from './podcast-feed.js';
+import { fetchPodcastFeed, fetchPodcastFeedDescription, getCachedPodcastFeed } from './podcast-feed.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -33,9 +33,11 @@ let displayedEpisodes = [];
 let fetchedSeasons = [];
 let currentPodcastFeed = {};
 let detailsRequestId = 0;
+let isPodcastFeedLoading = false;
 
 // DOM-elementer fra index.html
 const detailsPage = document.getElementById('details-page');
+const detailsLoader = document.getElementById('details-loader');
 const closeDetailsButton = document.getElementById('details-close-btn');
 const coverContainer = document.getElementById('details-cover-container');
 const badgeType = document.getElementById('details-badge-type');
@@ -81,7 +83,15 @@ export async function openDetailsPage(item) {
   currentSeason = 1;
   hasUserSelectedSeason = false;
   currentPodcastFeed = {};
+  isPodcastFeedLoading = contentType === 'podcast';
   syncFavoriteButton(item);
+
+  const isLoadingRemoteContent = contentType === 'podcast'
+    || (contentType === 'audiobook'
+      && !Array.isArray(item.episodes)
+      && !Array.isArray(item.chapters)
+      && Boolean(item.archiveIdentifier));
+  setDetailsLoading(isLoadingRemoteContent);
 
   if (detailsPage) {
     detailsPage.setAttribute('data-type', contentType);
@@ -127,15 +137,25 @@ export async function openDetailsPage(item) {
     fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
+      setDetailsLoading(false);
       if (feedData.feed?.feedUrl) {
+        const cachedRssData = getCachedPodcastFeed(feedData.feed.feedUrl);
+        if (cachedRssData) {
+          applyRssPodcastFeed(cachedRssData, item, imageUrl);
+        }
         fetchPodcastFeed(feedData.feed.feedUrl).then(rssData => {
           if (requestId !== detailsRequestId) return;
+          isPodcastFeedLoading = false;
           applyRssPodcastFeed(rssData, item, imageUrl);
           setupContentTypeUI(item, contentType);
         }).catch(error => {
           if (requestId !== detailsRequestId) return;
+          isPodcastFeedLoading = false;
           console.warn('Kunne ikke hente RSS-episodene:', error);
+          setupContentTypeUI(item, contentType);
         });
+      } else {
+        isPodcastFeedLoading = false;
       }
       const hasDescription = Boolean(
         feedData.feed?.description || rawDesc
@@ -154,6 +174,8 @@ export async function openDetailsPage(item) {
     }).catch(error => {
       if (requestId !== detailsRequestId) return;
       console.warn('Apple Podcasts-oppslaget feilet:', error);
+      isPodcastFeedLoading = false;
+      setDetailsLoading(false);
       setDescription(cleanHTML(rawDesc) || 'Ingen beskrivelse tilgjengelig.');
       setupContentTypeUI(item, contentType);
     });
@@ -172,6 +194,7 @@ export async function openDetailsPage(item) {
       if (!res.ok) throw new Error(`Internet Archive svarte med ${res.status}`);
       const data = await res.json();
       if (requestId !== detailsRequestId) return;
+      setDetailsLoading(false);
       const files = (data.files || [])
         .filter(file => /\.(mp3|m4b)$/i.test(file.name || ''))
         .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
@@ -183,6 +206,7 @@ export async function openDetailsPage(item) {
         duration: file.length || ''
       }));
     } catch (err) {
+      setDetailsLoading(false);
       console.error('Kunne ikke hente lydbok fra Internet Archive:', err);
     }
   } else {
@@ -193,6 +217,11 @@ export async function openDetailsPage(item) {
 
   setupContentTypeUI(item, contentType);
   renderRecommendations(item);
+}
+
+function setDetailsLoading(isLoading) {
+  if (detailsLoader) detailsLoader.hidden = !isLoading;
+  if (detailsPage) detailsPage.setAttribute('aria-busy', String(isLoading));
 }
 
 function applyPodcastFeed(data, item, imageUrl) {
@@ -368,7 +397,7 @@ function renderPodcastFacts(item) {
 
 function updateDetailsMetaRowVisibility() {
   if (!detailsMetaRow) return;
-  detailsMetaRow.hidden = Boolean(sourceLink?.hidden && fetchedSeasons.length === 0);
+  detailsMetaRow.hidden = Boolean(sourceLink?.hidden && fetchedSeasons.length === 0 && !isPodcastFeedLoading);
 }
 
 function renderRecommendations(item) {
@@ -458,6 +487,7 @@ function setupContentTypeUI(item, type) {
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
     if (seasonWrapper && seasonSelect && fetchedSeasons.length) {
       seasonWrapper.style.display = 'flex';
+      seasonSelect.disabled = false;
       const options = fetchedSeasons
         .slice()
         .sort((left, right) => right - left)
@@ -474,6 +504,10 @@ function setupContentTypeUI(item, type) {
           : Number(seasonSelect.value);
         updatePodcastList();
       };
+    } else if (seasonWrapper && seasonSelect && isPodcastFeedLoading) {
+      seasonWrapper.style.display = 'flex';
+      seasonSelect.innerHTML = '<option value="">Laster sesonger...</option>';
+      seasonSelect.disabled = true;
     } else if (seasonWrapper) {
       seasonWrapper.style.display = 'none';
     }
