@@ -360,7 +360,6 @@
           <button id="speed-btn" class="extra-btn text-only-btn" title="Avspillingshastighet">
             <span id="speed-label">1.0x</span>
           </button>
-
           <button id="sleep-btn" class="extra-btn" title="Søvntimer">
             <img src="https://res.cloudinary.com/ocv4zhpk/image/upload/v1787608573/copy_of_night_lijrw7.png" alt="Søvntimer" class="nav-icon-png" />
             <span id="sleep-label">Av</span>
@@ -380,7 +379,6 @@
           <button id="close-sleep-modal" class="close-modal-btn" aria-label="Lukk">&times;</button>
         </div>
         <div class="wheel-container">
-          <div class="wheel-highlight"></div>
           <div id="sleep-wheel" class="wheel-scroll">
             <div class="wheel-item selected" data-value="0">Av</div>
             <div class="wheel-item" data-value="5">5 min</div>
@@ -394,6 +392,18 @@
           </div>
         </div>
         <button id="confirm-sleep-btn" class="confirm-sleep-btn">Sett timer</button>
+      </div>
+    </div>
+
+    <div id="replay-modal" class="replay-modal" aria-modal="true" role="dialog" aria-labelledby="replay-title">
+      <div class="replay-modal-content">
+        <div class="replay-icon"><i class="fa-solid fa-rotate-left"></i></div>
+        <h3 id="replay-title">Høre på nytt?</h3>
+        <p>Vil du starte denne podkasten på nytt?</p>
+        <div class="replay-actions">
+          <button id="replay-no-btn" class="replay-secondary" type="button">Ikke nå</button>
+          <button id="replay-yes-btn" class="replay-primary" type="button">Spill på nytt</button>
+        </div>
       </div>
     </div>
 

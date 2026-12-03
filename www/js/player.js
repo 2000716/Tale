@@ -272,13 +272,12 @@ export function setupExtraPlayerControls() {
 
   if (sleepWheel) {
     const items = sleepWheel.querySelectorAll(".wheel-item");
-    sleepWheel.onscroll = () => {
-      const scrollPos = sleepWheel.scrollTop + 50;
-      items.forEach(item => {
-        const itemTop = item.offsetTop;
-        item.classList.toggle("selected", scrollPos >= itemTop && scrollPos < itemTop + 50);
-      });
-    };
+    items.forEach(item => {
+      item.onclick = () => {
+        items.forEach(option => option.classList.remove("selected"));
+        item.classList.add("selected");
+      };
+    });
 
     if (confirmSleepBtn) {
       confirmSleepBtn.onclick = () => {
@@ -324,6 +323,30 @@ export function setupExtraPlayerControls() {
     optPlayNextBtn.onclick = () => {
       if (infoSheetOverlay) infoSheetOverlay.classList.remove("active");
       playNextInQueue();
+    };
+  }
+
+  const replayModal = document.getElementById("replay-modal");
+  const replayYesBtn = document.getElementById("replay-yes-btn");
+  const replayNoBtn = document.getElementById("replay-no-btn");
+  if (replayYesBtn) {
+    replayYesBtn.onclick = () => {
+      replayModal?.classList.remove("active");
+      globalAudio.loop = false;
+      globalAudio.currentTime = 0;
+      globalAudio.play().catch(() => updatePlayIcons(false));
+    };
+  }
+  if (replayNoBtn) {
+    replayNoBtn.onclick = () => {
+      replayModal?.classList.remove("active");
+      closeFullscreenPlayer();
+      document.getElementById("audio-player-bar")?.classList.add("hidden");
+      globalAudio.pause();
+      globalAudio.loop = false;
+      globalAudio.removeAttribute("src");
+      globalAudio.load();
+      state.selectedItem = null;
     };
   }
 }
@@ -731,6 +754,12 @@ export function setupAudioListeners() {
       }
 
       if (state.selectedItem !== finishedItem) return;
+
+      const fullPlayer = document.getElementById("fullscreen-player");
+      if (fullPlayer?.classList.contains("active")) {
+        document.getElementById("replay-modal")?.classList.add("active");
+        return;
+      }
 
       // Spill neste i køen hvis brukeren har lagt til episoder
       if (playNextInQueue()) return;

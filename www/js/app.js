@@ -1267,10 +1267,6 @@ function setupEventListeners() {
       openFullscreenPlayer();
       return;
     }
-    if (e.target.closest("#player-close-btn")) {
-      closeFullscreenPlayer();
-      return;
-    }
   });
 
 }
