@@ -1,4 +1,4 @@
-import { playSpecificEpisode, getAudioUrl, addToQueue, isPlayableAudioUrl } from './player.js';
+import { playSpecificEpisode, togglePlay, getAudioUrl, addToQueue, isPlayableAudioUrl } from './player.js';
 import { state, globalAudio } from './state.js';
 import { updateBottomNavVisibility, updateUrlHash } from './ui.js';
 import { db } from './firebase-config.js';
@@ -483,6 +483,10 @@ function setupContentTypeUI(item, type) {
           ? getEpisodeAudioUrl(target, 'episoder')
           : '';
         if (!isPlayableAudioUrl(targetAudioUrl)) return;
+        if (episodeMatchesItem(state.selectedItem, target) && globalAudio.src) {
+          togglePlay();
+          return;
+        }
         playSpecificEpisode({
           id: target?.id || target?.title || item.title,
           title: target?.title || item.title,
@@ -542,7 +546,7 @@ function renderEpisodesOrChapters(items, unitName) {
     return `
       <div class="episode-item${isNew ? ' is-new' : ''}" data-index="${index}">
         <div class="episode-info">
-          ${ep.pubDate ? `<div class="episode-pub-date"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${formatDate(ep.pubDate)}</div>` : ''}
+          ${ep.pubDate ? `<div class="episode-pub-date">${formatDate(ep.pubDate)}</div>` : ''}
           <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> NY</span>' : ''}</div>
           ${descText ? `<div class="ep-desc">${descText}</div>` : ''}
           <button class="episode-play-button" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}${durationText ? `, ${escapeAttr(durationText)}` : ''}" ${canPlay ? '' : 'disabled'}>
@@ -650,6 +654,14 @@ function renderEpisodesOrChapters(items, unitName) {
     });
   });
 
+  episodeList.querySelectorAll('.episode-play-button').forEach(playButton => {
+    playButton.addEventListener('click', event => {
+      event.stopPropagation();
+      const selected = items[Number(playButton.closest('.episode-item')?.dataset.index)];
+      if (selected) playEpisode(selected, unitName, fallbackCover);
+    });
+  });
+
   const episodeRows = episodeList.querySelectorAll('.episode-item');
   episodeRows.forEach((row) => {
     row.addEventListener('click', () => {
@@ -657,21 +669,32 @@ function renderEpisodesOrChapters(items, unitName) {
       const selected = items[idx];
 
       if (selected) {
-        const audioUrl = getEpisodeAudioUrl(selected, unitName);
-        if (!isPlayableAudioUrl(audioUrl)) return;
-        playSpecificEpisode({
-          id: selected.id || selected.title,
-          title: selected.title || currentItem.title,
-          sub: currentItem.sub || currentItem.author || '',
-          audioUrl,
-          cover: selected.cover || fallbackCover,
-          type: unitName === 'kapitler' ? 'audiobook' : 'podcast'
-        }, 0);
+        playEpisode(selected, unitName, fallbackCover);
       }
     });
   });
 
   updateEpisodeProgress();
+}
+
+function playEpisode(episode, unitName, fallbackCover) {
+  const audioUrl = getEpisodeAudioUrl(episode, unitName);
+  if (!isPlayableAudioUrl(audioUrl)) return;
+
+  const isCurrentEpisode = episodeMatchesItem(state.selectedItem, episode);
+  if (isCurrentEpisode && globalAudio.src) {
+    togglePlay();
+    return;
+  }
+
+  playSpecificEpisode({
+    id: episode.id || episode.title,
+    title: episode.title || currentItem.title,
+    sub: currentItem.sub || currentItem.author || '',
+    audioUrl,
+    cover: episode.cover || fallbackCover,
+    type: unitName === 'kapitler' ? 'audiobook' : 'podcast'
+  }, 0);
 }
 
 function createEpisodeQueueItem(episode, unitName, fallbackCover) {
@@ -691,28 +714,85 @@ function updateEpisodeProgress() {
   const selected = state.selectedItem;
   const duration = globalAudio.duration;
   const hasProgress = Number.isFinite(duration) && duration > 0;
-  const progress = hasProgress
-    ? Math.max(0, Math.min(100, (globalAudio.currentTime / duration) * 100))
-    : 0;
 
   episodeList.querySelectorAll('.episode-item').forEach(row => {
     const episode = fetchedEpisodes[Number(row.dataset.index)];
-    const isPlayingEpisode = Boolean(
-      selected && episode && (
-        selected.id === (episode.id || episode.title) ||
-        selected.audioUrl === getEpisodeAudioUrl(episode, 'episoder')
-      )
-    );
+    const isPlayingEpisode = episodeMatchesItem(selected, episode);
+    const playButton = row.querySelector('.episode-play-button');
+    const playIcon = playButton?.querySelector('i');
+    if (playButton && playIcon) {
+      const isActivelyPlaying = isPlayingEpisode && !globalAudio.paused && !globalAudio.ended;
+      playIcon.className = isActivelyPlaying
+        ? 'fa-solid fa-pause'
+        : 'fa-solid fa-play';
+      playButton.setAttribute(
+        'aria-label',
+        `${isActivelyPlaying ? 'Pause' : 'Spill av'} ${episode?.title || 'episode'}`.trim()
+      );
+    }
+
     const progressBar = row.querySelector('.episode-progress');
     if (!progressBar) return;
-    progressBar.hidden = !isPlayingEpisode || !hasProgress;
-    if (!isPlayingEpisode || !hasProgress) return;
+    const savedProgress = isPlayingEpisode && globalAudio.ended
+      ? null
+      : getSavedEpisodeProgress(episode);
+    const useLiveProgress = isPlayingEpisode && hasProgress && !globalAudio.ended && globalAudio.currentTime > 0;
+    const currentTime = useLiveProgress ? globalAudio.currentTime : savedProgress?.currentTime || 0;
+    const totalDuration = useLiveProgress ? duration : savedProgress?.duration || 0;
+    const hasIncompleteProgress = totalDuration > 0 && currentTime > 0 && currentTime < totalDuration;
+    progressBar.hidden = !hasIncompleteProgress;
+    if (!hasIncompleteProgress) return;
+
+    const progress = Math.max(0, Math.min(100, (currentTime / totalDuration) * 100));
     progressBar.setAttribute('aria-valuenow', String(Math.round(progress)));
     progressBar.querySelector('span').style.width = `${progress}%`;
   });
+
+  const latestEpisode = fetchedEpisodes[0];
+  if (startPlayBtn && episodeMatchesItem(selected, latestEpisode)) {
+    const isActivelyPlaying = !globalAudio.paused && !globalAudio.ended;
+    let icon = startPlayBtn.querySelector('i');
+    let label = startPlayBtn.querySelector('span');
+    if (!icon || !label) {
+      startPlayBtn.innerHTML = '<i class="fa-solid fa-play" aria-hidden="true"></i> <span>Spill av</span>';
+      icon = startPlayBtn.querySelector('i');
+      label = startPlayBtn.querySelector('span');
+    }
+    icon.className = isActivelyPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+    label.textContent = isActivelyPlaying ? 'Pause' : 'Spill av';
+    startPlayBtn.setAttribute('aria-label', isActivelyPlaying ? 'Pause nyeste episode' : 'Spill av nyeste episode');
+  }
 }
 
-['timeupdate', 'loadedmetadata', 'durationchange', 'play', 'pause', 'emptied'].forEach(eventName => {
+function episodeMatchesItem(item, episode) {
+  if (!item || !episode) return false;
+  const audioUrl = getEpisodeAudioUrl(episode, 'episoder');
+  const episodeId = episode.id || episode.title;
+  const sameAudio = Boolean(audioUrl && item.audioUrl === audioUrl);
+  const sameStableId = Boolean(episode.id && episode.id !== episode.title && item.id === episode.id);
+  const sameFallbackId = Boolean(
+    episodeId && item.id === episodeId && item.sub === (currentItem?.sub || currentItem?.author || '')
+  );
+  return sameAudio || sameStableId || sameFallbackId;
+}
+
+function getSavedEpisodeProgress(episode) {
+  if (!episode || !state.userHistory) return null;
+  const keys = [...new Set([episode.id, episode.title].filter(Boolean).map(value =>
+    String(value).replace(/[^a-zA-Z0-9-_]/g, '_')
+  ))];
+  for (const key of keys) {
+    const progress = state.userHistory[key];
+    const currentTime = Number(progress?.currentTime);
+    const duration = Number(progress?.duration);
+    if (Number.isFinite(currentTime) && Number.isFinite(duration) && currentTime > 0 && currentTime < duration) {
+      return { currentTime, duration };
+    }
+  }
+  return null;
+}
+
+['timeupdate', 'loadedmetadata', 'durationchange', 'play', 'pause', 'emptied', 'ended'].forEach(eventName => {
   globalAudio.addEventListener(eventName, updateEpisodeProgress);
 });
 

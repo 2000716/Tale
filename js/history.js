@@ -99,8 +99,8 @@ export async function saveProgressToFirestore(itemId, data) {
   const cleanId = getItemKey(itemId);
   if (!cleanId) return;
 
-  // UX-SJEKK 2: Hvis sporet er nesten ferdig (under 10 sek igjen eller > 95%), slett det i stedet for å lagre
-  if (duration > 0 && (duration - currentTime < 10 || (currentTime / duration) > 0.95)) {
+  // Behold fremdriften helt til avspillingen faktisk er fullført.
+  if (duration > 0 && currentTime >= duration) {
     await removeFromFirestoreHistory(cleanId);
     return;
   }

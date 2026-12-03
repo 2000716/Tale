@@ -977,8 +977,8 @@
 }
 
 #details-page .details-cover-container {
-  width: clamp(132px, 42vw, 184px);
-  height: clamp(132px, 42vw, 184px);
+  width: clamp(150px, 44vw, 210px);
+  height: clamp(150px, 44vw, 210px);
   aspect-ratio: 1;
   margin: 0;
   border-radius: 12px;
@@ -1028,9 +1028,9 @@
 
 #details-page .btn-primary {
   width: auto;
-  min-width: 175px;
+  min-width: 0;
   min-height: 52px;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   padding: 0.75rem 1.25rem;
   border-radius: 999px;
   font-size: 0.95rem;

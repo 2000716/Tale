@@ -13,6 +13,7 @@ let currentSpeedIndex = speeds.indexOf(savedSpeed) !== -1 ? speeds.indexOf(saved
 let sleepTimeout = null;
 let sleepInterval = null;
 let targetTime = null;
+let lastProgressSaveAt = 0;
 
 function hasFiniteDuration() {
   return Number.isFinite(globalAudio.duration) && globalAudio.duration > 0;
@@ -402,6 +403,7 @@ export function playSpecificEpisode(epData, startPosition = 0) {
     isRadio: Boolean(epData.isRadio || epData.type === "radio"),
     type: epData.type || (epData.isRadio ? "radio" : "podcast")
   };
+  lastProgressSaveAt = Date.now();
 
   const totalTimeSpan = document.getElementById("total-time");
   const isLive = isLiveItem(state.selectedItem);
@@ -637,6 +639,12 @@ export function setupAudioListeners() {
         } catch (e) {
           // Ignorer om varighet ikke er støttet av strømmen
         }
+      }
+
+      if (globalAudio.currentTime > 5 && Date.now() - lastProgressSaveAt >= 30000 && state.selectedItem?.title) {
+        lastProgressSaveAt = Date.now();
+        const key = state.selectedItem.id || state.selectedItem.title;
+        saveProgressToFirestore(key, state.selectedItem);
       }
     }
   };
