@@ -1,24 +1,26 @@
 import { APPLE_CACHE_PREFIX, MAX_APPLE_CACHE_CHARS, clearAppleCache, isStorageQuotaError, pruneAppleCache } from "./storage-cache.js";
+import { fetchWithSWR, MAX_STALE_CACHE_AGE_MS, normalizeMediaItem, resilientFetch } from "./dataEngine.js";
 
 const API_ROOT = "https://itunes.apple.com";
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL = 12 * 60 * 60 * 1000;
-const REQUEST_TIMEOUT = 10000;
+const REQUEST_TIMEOUT = 6000;
 export const APPLE_PODCAST_EPISODES_LIMIT = 200;
 const DEFAULT_EPISODE_LIMIT = 50;
-const inFlightRequests = new Map();
 
-export async function searchApplePodcasts(term, { country = "NO", limit = 20 } = {}) {
+export async function searchApplePodcasts(term, { country = "NO", limit = 20, onUpdate } = {}) {
   const searchTerm = String(term || "").trim();
   if (!searchTerm) return [];
 
   const cacheKey = `${APPLE_CACHE_PREFIX}search_${country}_${limit}_${normalizeText(searchTerm)}`;
   const cached = readCache(cacheKey);
-  if (cached?.expiresAt > Date.now() && Array.isArray(cached.results)) {
-    return cached.results;
-  }
+  if (cached?.expiresAt > Date.now() && Array.isArray(cached.results)) return cached.results;
+  const cachedUpdatedAt = cached?.expiresAt - SEARCH_CACHE_TTL;
+  const staleResults = Number.isFinite(cachedUpdatedAt) && Date.now() - cachedUpdatedAt <= MAX_STALE_CACHE_AGE_MS
+    ? cached.results
+    : [];
 
-  return requestOnce(cacheKey, async () => {
+  return fetchWithSWR(`${cacheKey}_swr`, async () => {
     const url = `${API_ROOT}/search?term=${encodeURIComponent(searchTerm)}&media=podcast&country=${encodeURIComponent(country)}&limit=${Math.max(1, Math.min(Number(limit) || 20, 200))}`;
     const data = await fetchAppleJson(url);
     if (!Array.isArray(data.results)) {
@@ -28,10 +30,16 @@ export async function searchApplePodcasts(term, { country = "NO", limit = 20 } =
     const results = data.results.filter(result => result.collectionId);
     writeCache(cacheKey, { results }, SEARCH_CACHE_TTL);
     return results;
+  }, {
+    ttlMs: SEARCH_CACHE_TTL,
+    onUpdate,
+    fallbackFn: () => staleResults,
+    initialData: staleResults,
+    initialUpdatedAt: cachedUpdatedAt
   });
 }
 
-export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISODE_LIMIT } = {}) {
+export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISODE_LIMIT, onUpdate } = {}) {
   const collectionId = await resolveAppleCollectionId(podcast);
   const country = String(podcast?.country || "NO").toUpperCase();
   const requestedLimit = Number(limit);
@@ -40,10 +48,23 @@ export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISO
     Math.min(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : DEFAULT_EPISODE_LIMIT, APPLE_PODCAST_EPISODES_LIMIT)
   );
   const cacheKey = `${APPLE_CACHE_PREFIX}episodes_v2_${country}_${collectionId}_${episodeLimit}`;
-  const cached = readCache(cacheKey);
+  const cachedValue = readCache(cacheKey);
+  const cached = cachedValue && Array.isArray(cachedValue.items)
+    ? {
+        ...cachedValue,
+        items: cachedValue.items.map(episode => normalizeMediaItem({
+          ...episode,
+          audioUrl: episode.audioUrl || episode.enclosure?.link
+        })).filter(episode => episode.audioUrl)
+      }
+    : cachedValue;
   if (cached?.expiresAt > Date.now() && Array.isArray(cached.items)) return cached;
+  const cachedUpdatedAt = cached?.expiresAt - CACHE_TTL;
+  const staleCache = Number.isFinite(cachedUpdatedAt) && Date.now() - cachedUpdatedAt <= MAX_STALE_CACHE_AGE_MS
+    ? cached
+    : null;
 
-  return requestOnce(cacheKey, async () => {
+  return fetchWithSWR(`${cacheKey}_swr`, async () => {
     const url = `${API_ROOT}/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&limit=${episodeLimit}&country=${encodeURIComponent(country)}`;
     const data = await fetchAppleJson(url);
     if (!Array.isArray(data.results) || !data.results.length || data.resultCount === 0) {
@@ -55,7 +76,8 @@ export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISO
     ) || data.results.find(result => result.wrapperType !== "podcastEpisode");
     const items = data.results
       .filter(result => result.wrapperType === "podcastEpisode" || result.kind === "podcast-episode")
-      .map(normalizeEpisode);
+      .map(normalizeEpisode)
+      .filter(episode => episode.audioUrl);
     const feed = {
       title: collection?.collectionName || podcast?.title || podcast?.name || "",
       description: collection?.description || podcast?.description || podcast?.desc || "",
@@ -69,6 +91,12 @@ export async function fetchApplePodcastEpisodes(podcast, { limit = DEFAULT_EPISO
     const result = { collectionId: String(collectionId), feed, items };
     writeCache(cacheKey, result, CACHE_TTL);
     return { ...result, expiresAt: Date.now() + CACHE_TTL };
+  }, {
+    ttlMs: CACHE_TTL,
+    fallbackFn: () => staleCache,
+    initialData: staleCache,
+    initialUpdatedAt: cachedUpdatedAt,
+    onUpdate
   });
 }
 
@@ -124,7 +152,7 @@ function getCollectionId(podcast) {
 function normalizeEpisode(episode) {
   const image = episode.artworkUrl600 || episode.artworkUrl160 || episode.artworkUrl60 || "";
   const episodeUrl = episode.episodeUrl || "";
-  return {
+  const normalized = normalizeMediaItem({
     id: String(episode.trackId || episode.episodeGuid || ""),
     title: episode.trackName || "Uten tittel",
     link: episode.trackViewUrl || "",
@@ -140,7 +168,8 @@ function normalizeEpisode(episode) {
     duration: episode.trackTimeMillis ? Math.floor(episode.trackTimeMillis / 1000) : "",
     audioUrl: episodeUrl,
     type: "podcast"
-  };
+  });
+  return { ...normalized, enclosure: { ...normalized.enclosure, link: normalized.audioUrl } };
 }
 
 function scorePodcastMatch(result, title, artist) {
@@ -171,24 +200,8 @@ function normalizeText(value) {
 }
 
 async function fetchAppleJson(url) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Apple Podcasts svarte med ${response.status}.`);
-    return await response.json();
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-function requestOnce(key, request) {
-  const existing = inFlightRequests.get(key);
-  if (existing) return existing;
-
-  const promise = request().finally(() => inFlightRequests.delete(key));
-  inFlightRequests.set(key, promise);
-  return promise;
+  const response = await resilientFetch(url, { timeoutMs: REQUEST_TIMEOUT });
+  return response.json();
 }
 
 function readCache(key) {
@@ -197,7 +210,11 @@ function readCache(key) {
     return JSON.parse(localStorage.getItem(key) || "null");
   } catch (error) {
     console.warn("Kunne ikke lese Apple Podcasts-cache:", error);
-    localStorage.removeItem(key);
+    try {
+      localStorage.removeItem(key);
+    } catch (removeError) {
+      console.warn("Kunne ikke fjerne ugyldig Apple Podcasts-cache:", removeError);
+    }
     return null;
   }
 }

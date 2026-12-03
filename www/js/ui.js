@@ -160,10 +160,11 @@ export function escapeHtml(value) {
 }
 
 export function buildCoverMarkup(src, title) {
-  if (src && src.trim() !== '') {
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(title)}" class="book-cover-img" loading="lazy">`;
+  const imageUrl = String(src || "").trim();
+  if (imageUrl) {
+    return `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(title)}" class="book-cover-img" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 160 160%27%3E%3Crect width=%27160%27 height=%27160%27 fill=%27%23070b1e%27/%3E%3C/svg%3E'">`;
   }
-  const cleanTitle = title ? title.trim() : "Tale";
+  const cleanTitle = title ? String(title).trim() : "Tale";
   return `
     <div class="generated-cover">
       <span>${escapeHtml(cleanTitle)}</span>

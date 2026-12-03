@@ -7,6 +7,7 @@ import { shareContent, showActionToast } from './content-actions.js';
 import { FEATURES } from './features.js';
 import { APPLE_PODCAST_EPISODES_LIMIT, fetchApplePodcastEpisodes } from './apple-podcasts.js';
 import { fetchPodcastFeed, fetchPodcastFeedDescription, getCachedPodcastFeed } from './podcast-feed.js';
+import { normalizeMediaItem } from './dataEngine.js';
 
 function escapeAttr(value) {
   return String(value || '')
@@ -134,7 +135,12 @@ export async function openDetailsPage(item) {
       if (badgeEpisodes) badgeEpisodes.textContent = 'Henter episoder...';
     }
 
-    fetchApplePodcastEpisodes(item, { limit: APPLE_PODCAST_EPISODES_LIMIT }).then(feedData => {
+    fetchApplePodcastEpisodes(item, {
+      limit: APPLE_PODCAST_EPISODES_LIMIT,
+      onUpdate: feedData => {
+        if (requestId === detailsRequestId) applyPodcastFeed(feedData, item, imageUrl);
+      }
+    }).then(feedData => {
       if (requestId !== detailsRequestId) return;
       applyPodcastFeed(feedData, item, imageUrl);
       if (feedData.feed?.feedUrl) {
@@ -142,7 +148,11 @@ export async function openDetailsPage(item) {
         if (cachedRssData) {
           applyRssPodcastFeed(cachedRssData, item, imageUrl);
         }
-        const rssLoad = fetchPodcastFeed(feedData.feed.feedUrl).then(rssData => {
+        const rssLoad = fetchPodcastFeed(feedData.feed.feedUrl, {
+          onUpdate: rssData => {
+            if (requestId === detailsRequestId) applyRssPodcastFeed(rssData, item, imageUrl);
+          }
+        }).then(rssData => {
           if (requestId !== detailsRequestId) return;
           applyRssPodcastFeed(rssData, item, imageUrl);
         }).catch(error => {
@@ -252,17 +262,19 @@ function applyPodcastFeed(data, item, imageUrl) {
   }
   updateDetailsMetaRowVisibility();
 
-  fetchedEpisodes = data.items.map(ep => ({
-    title: ep.title || 'Uten tittel',
-    id: ep.id || ep.title || '',
-    audioUrl: ep.enclosure?.link || ep.audioUrl || '',
+  fetchedEpisodes = data.items.map(ep => normalizeMediaItem({
+    ...ep,
+    title: ep.title || "Uten tittel",
+    id: ep.id || ep.title || "",
+    audioUrl: ep.enclosure?.link || ep.audioUrl || "",
     cover: ep.thumbnail || ep.itunes?.image || ep.enclosure?.thumbnail || imageUrl || feedImage,
-    duration: ep.enclosure?.duration || ep.duration || '',
-    pubDate: ep.pubDate || '',
-    description: ep.description || ep.summary || ep.content || '',
+    duration: ep.enclosure?.duration || ep.duration || "",
+    pubDate: ep.pubDate || "",
+    description: ep.description || ep.summary || ep.content || "",
     season: normalizeSeason(ep.itunes?.season ?? ep.season),
-    episode: ep.itunes?.episode || ep.episode || ''
-  })).map((episode, index) => ({ ...episode, sourceIndex: index }))
+    episode: ep.itunes?.episode || ep.episode || ""
+  })).filter(episode => isPlayableAudioUrl(episode.audioUrl))
+    .map((episode, index) => ({ ...episode, sourceIndex: index }))
     .sort((left, right) => {
       const leftDate = Date.parse(left.pubDate);
       const rightDate = Date.parse(right.pubDate);
@@ -306,7 +318,8 @@ function applyRssPodcastFeed(data, item, imageUrl) {
       season: normalizeSeason(episode.itunes?.season ?? episode.season) ?? appleEpisode?.season ?? null,
       episode: episode.itunes?.episode || episode.episode || appleEpisode?.episode || ''
     };
-  });
+  }).map(episode => normalizeMediaItem(episode))
+    .filter(episode => isPlayableAudioUrl(episode.audioUrl));
 
   if (rssEpisodes.length) fetchedEpisodes = rssEpisodes;
   fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
@@ -432,7 +445,7 @@ function renderRecommendations(item) {
   recommendationsList.innerHTML = candidates.map(candidate => {
     const cover = candidate.cover || candidate.coverUrl || candidate.image || '';
     return `<button class="recommendation-card" type="button" data-recommendation-title="${escapeAttr(candidate.title)}">
-      <span class="recommendation-cover">${cover ? `<img src="${escapeAttr(cover)}" alt="">` : '<i class="fa-solid fa-headphones"></i>'}</span>
+      <span class="recommendation-cover">${cover ? `<img src="${escapeAttr(cover)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.visibility='hidden'">` : '<i class="fa-solid fa-headphones"></i>'}</span>
       <strong>${escapeHtml(candidate.title)}</strong>
       <span>${escapeHtml(candidate.sub || candidate.author || candidate.publisher || '')}</span>
     </button>`;
@@ -627,7 +640,7 @@ function renderEpisodesOrChapters(items, unitName) {
         <div class="episode-side">
           <div class="episode-thumb">
             ${epCover
-              ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" loading="lazy" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
+              ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
               : '<i class="fa-solid fa-podcast"></i>'}
           </div>
           <div class="episode-actions">

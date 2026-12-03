@@ -15,6 +15,7 @@ import {
   arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { resilientFetch } from "./dataEngine.js";
 
 // Global tilstand for seksjoner
 let activeSections = [];
@@ -741,7 +742,7 @@ async function executeBannerApiSearch() {
 
   try {
     if (apiType === "podcast") {
-      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&media=podcast&country=NO&limit=6`);
+      const res = await resilientFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&media=podcast&country=NO&limit=6`);
       if (!res.ok) throw new Error(`Apple Podcasts svarte med ${res.status}`);
       const data = await res.json();
       renderBannerApiResults(data.results || [], "podcast");
@@ -918,7 +919,7 @@ async function executeApiSearch() {
 
   try {
     if (apiType === "podcast") {
-      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&media=podcast&country=NO&limit=8`);
+      const res = await resilientFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&media=podcast&country=NO&limit=8`);
       if (!res.ok) throw new Error(`Apple Podcasts svarte med ${res.status}`);
       const data = await res.json();
       renderApiResults(data.results || [], "podcast");

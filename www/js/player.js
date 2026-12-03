@@ -5,6 +5,7 @@ import { openDetailsPage } from "./details.js";
 import { shareContent } from "./content-actions.js";
 
 const speeds = [1.0, 1.25, 1.5, 1.75, 2.0, 0.8];
+const LOCAL_PROGRESS_KEY = "tale_playback_position";
 
 // Henter og husker valgt avspillingshastighet på tvers av sesjoner
 let savedSpeed = parseFloat(localStorage.getItem("tale_playback_rate") || "1.0");
@@ -14,6 +15,7 @@ let sleepTimeout = null;
 let sleepInterval = null;
 let targetTime = null;
 let lastProgressSaveAt = 0;
+let lastLocalProgressSaveAt = 0;
 
 function hasFiniteDuration() {
   return Number.isFinite(globalAudio.duration) && globalAudio.duration > 0;
@@ -403,6 +405,14 @@ export function playSpecificEpisode(epData, startPosition = 0) {
     isRadio: Boolean(epData.isRadio || epData.type === "radio"),
     type: epData.type || (epData.isRadio ? "radio" : "podcast")
   };
+  const savedProgress = readLocalProgress();
+  const itemKey = String(state.selectedItem.id || state.selectedItem.title);
+  const shouldResume = savedProgress
+    && (savedProgress.id === itemKey || savedProgress.audioUrl === audioUrl)
+    && Number.isFinite(savedProgress.currentTime);
+  const resumePosition = startPosition > 0
+    ? startPosition
+    : (shouldResume ? savedProgress.currentTime : 0);
   lastProgressSaveAt = Date.now();
 
   const totalTimeSpan = document.getElementById("total-time");
@@ -427,8 +437,8 @@ export function playSpecificEpisode(epData, startPosition = 0) {
 
   globalAudio.onloadedmetadata = () => {
     globalAudio.playbackRate = speeds[currentSpeedIndex];
-    if (startPosition > 0 && hasFiniteDuration() && !isLive) {
-      globalAudio.currentTime = startPosition;
+    if (resumePosition > 0 && hasFiniteDuration() && !isLive && resumePosition < globalAudio.duration) {
+      globalAudio.currentTime = resumePosition;
     }
     if (!isLive) startPlayback();
 
@@ -597,6 +607,7 @@ export function setupAudioListeners() {
   globalAudio.loop = false;
   globalAudio.preload = "auto";
   globalAudio.playsInline = true;
+  window.addEventListener("beforeunload", saveLocalProgress);
 
   globalAudio.onplay = () => {
     updatePlayIcons(true);
@@ -606,6 +617,7 @@ export function setupAudioListeners() {
   };
 
   globalAudio.onpause = () => {
+    saveLocalProgress();
     updatePlayIcons(false);
     updateContentPlayButtons();
     if ("mediaSession" in navigator && !globalAudio.ended) navigator.mediaSession.playbackState = "paused";
@@ -641,15 +653,23 @@ export function setupAudioListeners() {
         }
       }
 
-      if (globalAudio.currentTime > 5 && Date.now() - lastProgressSaveAt >= 30000 && state.selectedItem?.title) {
-        lastProgressSaveAt = Date.now();
-        const key = state.selectedItem.id || state.selectedItem.title;
-        saveProgressToFirestore(key, state.selectedItem);
+      if (globalAudio.currentTime > 5 && state.selectedItem?.title) {
+        const now = Date.now();
+        if (now - lastLocalProgressSaveAt >= 5000) {
+          lastLocalProgressSaveAt = now;
+          saveLocalProgress();
+        }
+        if (now - lastProgressSaveAt >= 30000) {
+          lastProgressSaveAt = now;
+          const key = state.selectedItem.id || state.selectedItem.title;
+          saveProgressToFirestore(key, state.selectedItem);
+        }
       }
     }
   };
 
   globalAudio.onerror = () => {
+    saveLocalProgress();
     const currentSrc = globalAudio.currentSrc || globalAudio.src;
     const mediaError = globalAudio.error;
 
@@ -689,6 +709,7 @@ export function setupAudioListeners() {
 
     const finishedItem = state.selectedItem;
     const finishedKey = finishedItem.id || finishedItem.title;
+    clearLocalProgress();
 
     updatePlayIcons(false);
     updateContentPlayButtons();
@@ -744,5 +765,43 @@ export function setupAudioListeners() {
       }
       state.isUserSeeking = false;
     };
+  }
+}
+
+function saveLocalProgress() {
+  const item = state.selectedItem;
+  if (!item || isLiveItem(item) || !Number.isFinite(globalAudio.currentTime) || globalAudio.currentTime <= 0) return;
+  try {
+    localStorage.setItem(LOCAL_PROGRESS_KEY, JSON.stringify({
+      id: String(item.id || item.title),
+      audioUrl: item.audioUrl || "",
+      currentTime: globalAudio.currentTime,
+      updatedAt: Date.now()
+    }));
+  } catch (error) {
+    console.warn("Kunne ikke lagre lokal avspillingsposisjon:", error);
+  }
+}
+
+function readLocalProgress() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_PROGRESS_KEY) || "null");
+    if (!saved || typeof saved !== "object") return null;
+    return {
+      id: String(saved.id || ""),
+      audioUrl: String(saved.audioUrl || ""),
+      currentTime: Number(saved.currentTime)
+    };
+  } catch (error) {
+    console.warn("Kunne ikke lese lokal avspillingsposisjon:", error);
+    return null;
+  }
+}
+
+function clearLocalProgress() {
+  try {
+    localStorage.removeItem(LOCAL_PROGRESS_KEY);
+  } catch (error) {
+    console.warn("Kunne ikke fjerne lokal avspillingsposisjon:", error);
   }
 }

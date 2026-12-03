@@ -1,8 +1,9 @@
+import { fetchWithSWR, MAX_STALE_CACHE_AGE_MS, normalizeMediaItem, resilientFetch } from "./dataEngine.js";
+
 const FEED_CACHE_TTL = 15 * 60 * 1000;
 const FEED_DESCRIPTION_CACHE_TTL = 6 * 60 * 60 * 1000;
-const REQUEST_TIMEOUT = 8000;
+const REQUEST_TIMEOUT = 6000;
 const MAX_FEED_ITEMS = 1000;
-const inFlightRequests = new Map();
 const FEED_PROXIES = [
   url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
   url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`
@@ -14,11 +15,12 @@ export function getCachedPodcastFeed(rssUrl) {
   const cacheKey = getCacheKey(rssUrl.trim());
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-    return cached
-      && Array.isArray(cached.items)
-      && cached.feed
-      && typeof cached.feed === "object"
-      ? cached
+    const data = cached?.data || cached;
+    return data
+      && Array.isArray(data.items)
+      && data.feed
+      && typeof data.feed === "object"
+      ? { ...data, expiresAt: cached.expiresAt || data.expiresAt }
       : null;
   } catch (error) {
     console.warn("Kunne ikke lese bufret podkast-feed:", error);
@@ -85,7 +87,7 @@ export async function fetchPodcastFeedDescription(rssUrl) {
   throw new Error(`Kunne ikke hente podkastbeskrivelsen: ${errors.map(error => error.message).join("; ")}`);
 }
 
-export function fetchPodcastFeed(rssUrl) {
+export function fetchPodcastFeed(rssUrl, { onUpdate } = {}) {
   if (typeof rssUrl !== "string" || !rssUrl.trim()) {
     return Promise.reject(new Error("Podkasten mangler en RSS-adresse."));
   }
@@ -93,17 +95,20 @@ export function fetchPodcastFeed(rssUrl) {
 
   const cached = getCachedPodcastFeed(rssUrl);
   if (cached?.expiresAt > Date.now()) return Promise.resolve(cached);
-
-  const existingRequest = inFlightRequests.get(rssUrl);
-  if (existingRequest) return existingRequest;
-
-  const request = loadPodcastFeed(rssUrl, cached)
-    .finally(() => inFlightRequests.delete(rssUrl));
-  inFlightRequests.set(rssUrl, request);
-  return request;
+  const cachedUpdatedAt = cached?.expiresAt - FEED_CACHE_TTL;
+  const staleCache = Number.isFinite(cachedUpdatedAt) && Date.now() - cachedUpdatedAt <= MAX_STALE_CACHE_AGE_MS
+    ? cached
+    : null;
+  return fetchWithSWR(getCacheKey(rssUrl), () => loadPodcastFeed(rssUrl), {
+    ttlMs: FEED_CACHE_TTL,
+    fallbackFn: () => staleCache,
+    onUpdate,
+    initialData: staleCache,
+    initialUpdatedAt: cachedUpdatedAt
+  });
 }
 
-async function loadPodcastFeed(rssUrl, staleCache) {
+async function loadPodcastFeed(rssUrl) {
   try {
     const data = await fetchWithTimeout(
       `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}&count=${MAX_FEED_ITEMS}`,
@@ -134,24 +139,16 @@ async function loadPodcastFeed(rssUrl, staleCache) {
       }
     }
 
-    if (staleCache) {
-      console.warn("Bruker bufret podkast-feed fordi oppdatering feilet:", errors);
-      return staleCache;
-    }
-
     throw new Error(`Kunne ikke hente RSS-feeden: ${errors.map(item => item.message).join("; ")}`);
   }
 }
 
 async function fetchWithTimeout(url, readBody, serviceName = "RSS-tjenesten") {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`${serviceName} svarte med ${response.status}`);
+    const response = await resilientFetch(url, { timeoutMs: REQUEST_TIMEOUT });
     return await readBody(response);
-  } finally {
-    clearTimeout(timeoutId);
+  } catch (error) {
+    throw new Error(`${serviceName}: ${error.message}`);
   }
 }
 
@@ -265,23 +262,25 @@ function normalizeJsonItem(item = {}) {
   const season = itunes.season ?? item.season ?? "";
   const episode = itunes.episode ?? item.episode ?? "";
 
-  return {
+  const enclosureData = {
+    ...enclosure,
+    link: enclosure.link || item.enclosureUrl || "",
+    duration: enclosure.duration || item.duration || "",
+    thumbnail: enclosure.thumbnail || ""
+  };
+  return normalizeMediaItem({
     ...item,
     title: item.title || "",
     link: item.link || "",
     pubDate: item.pubDate || item.published || item.updated || "",
     description: item.description || item.content || item.summary || "",
     thumbnail: item.thumbnail || itunes.image || "",
-    enclosure: {
-      ...enclosure,
-      link: enclosure.link || item.enclosureUrl || "",
-      duration: enclosure.duration || item.duration || "",
-      thumbnail: enclosure.thumbnail || ""
-    },
+    enclosure: enclosureData,
     itunes: { ...itunes, image: itunes.image || "", season, episode },
     season,
-    episode
-  };
+    episode,
+    audioUrl: enclosureData.link
+  });
 }
 
 function findElement(parent, localName) {

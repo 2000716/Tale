@@ -7,6 +7,7 @@ import { openDetailsView, openFullscreenPlayer, closeFullscreenPlayer, togglePla
 import { loadUserFavorites, removeUserFavorite } from "./details.js";
 import { fetchPodcastFeed } from "./podcast-feed.js";
 import { fetchApplePodcastEpisodes, searchApplePodcasts } from "./apple-podcasts.js";
+import { fetchWithSWR, MAX_STALE_CACHE_AGE_MS, normalizeMediaItem, observeLazySections, resilientFetch, storeLocalCache } from "./dataEngine.js";
 import { collection, query, orderBy, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Karusell-tilstand
@@ -36,6 +37,9 @@ const AUTOMATIC_PODCAST_SOURCES = [
 ];
 let automaticPodcastCategories = [];
 let latestSectionsList = [];
+let newEpisodesSignature = "";
+let dynamicSectionsObserverCleanup = null;
+let newEpisodesObserverCleanup = null;
 
 // Hjelpefunksjon for å kalle avspilling direkte med enkle parametere
 function playAudioTrack(audioUrl, title, sub, cover, currentTime = 0, isRadio = false) {
@@ -71,8 +75,10 @@ document.addEventListener("DOMContentLoaded", () => {
   setupBottomDockScroll();
   initAuth();
   setupAudioListeners();
+  setupGlobalResilience();
   loadWeeklyPodcasts();
-  loadAutomaticPodcastCatalog();
+  observeLazySections("#podcasts", () => loadAutomaticPodcastCatalog());
+  observeLazySections("#radio", () => renderRadioBanner());
   setupEventListeners();
   initHeroCarousel();
   setupTouchGuards(); // Sikrer at pinch-zoom og dobbelttrykk-zoom er deaktivert
@@ -81,6 +87,21 @@ document.addEventListener("DOMContentLoaded", () => {
 // ==========================================
 // TOUCH & ZOOM GUARDS (Kun pinch-zoom blokkeres; normal tap og swipe skal føles som native apps)
 // ==========================================
+function setupGlobalResilience() {
+  window.addEventListener("error", event => {
+    console.error("En uventet feil oppsto i brukergrensesnittet:", event.message || "ukjent feil");
+  });
+  window.addEventListener("unhandledrejection", event => {
+    console.error("En asynkron operasjon feilet:", event.reason);
+  });
+  const updateConnectionState = () => {
+    document.documentElement.dataset.connection = navigator.onLine ? "online" : "offline";
+  };
+  window.addEventListener("online", updateConnectionState);
+  window.addEventListener("offline", updateConnectionState);
+  updateConnectionState();
+}
+
 function setupTouchGuards() {
   document.addEventListener("touchmove", (e) => {
     const isInteractiveElement = e.target.closest("button, input, textarea, a, select, label, [contenteditable='true']");
@@ -154,48 +175,56 @@ function initHeroCarousel() {
 // 1. LASTE BANNERE (Hero Banners / Storytel-stil)
 // ==========================================
 export async function loadWeeklyPodcasts() {
-  let weeklyPodcasts = [];
-  const cachedWeekly = localStorage.getItem("tale_weekly_podcasts_v4");
-
-  if (cachedWeekly) {
-    try {
-      const cachedData = JSON.parse(cachedWeekly);
-      if (cachedData.expiresAt > Date.now()) weeklyPodcasts = cachedData.items || [];
-    } catch (e) {
-      localStorage.removeItem("tale_weekly_podcasts_v3");
+  const legacyCacheKey = "tale_weekly_podcasts_v4";
+  let cachedItems = [];
+  let cachedUpdatedAt;
+  try {
+    const cached = JSON.parse(localStorage.getItem(legacyCacheKey) || "null");
+    cachedItems = cached?.items || [];
+    cachedUpdatedAt = cached?.expiresAt - (6 * 60 * 60 * 1000);
+    if (!Number.isFinite(cachedUpdatedAt) || Date.now() - cachedUpdatedAt > MAX_STALE_CACHE_AGE_MS) {
+      cachedItems = [];
     }
+  } catch (error) {
+    console.warn("Kunne ikke lese ukens podkast-cache:", error);
   }
+  renderHeroBanners(cachedItems);
 
-  renderHeroBanners(weeklyPodcasts);
-
-  if (weeklyPodcasts.length === 0) {
-    try {
-        const response = await fetch("https://itunes.apple.com/no/rss/toppodcasts/limit=5/json");
-      if (!response.ok) throw new Error(`Apple Podcasts svarte med ${response.status}`);
+  try {
+    const items = await fetchWithSWR(`${legacyCacheKey}_swr`, async () => {
+      const response = await resilientFetch("https://itunes.apple.com/no/rss/toppodcasts/limit=5/json");
       const data = await response.json();
-        weeklyPodcasts = (data.feed?.entry || []).map((podcast, index) => ({
-          id: `weekly_podcast_${podcast.id?.attributes?.['im:id'] || index}`,
-          appleId: podcast.id?.attributes?.['im:id'] || "",
-          title: podcast['im:name']?.label || "Ukens podkast",
-          subtitle: podcast['im:artist']?.label || "Populær podkast",
+      const results = (data.feed?.entry || []).map((podcast, index) => {
+        const appleId = podcast.id?.attributes?.["im:id"] || "";
+        const subtitle = podcast["im:artist"]?.label || "Populær podkast";
+        const imageUrl = ([...(podcast["im:image"] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb.");
+        return normalizeMediaItem({
+          id: `weekly_podcast_${appleId || index}`,
+          appleId,
+          title: podcast["im:name"]?.label || "Ukens podkast",
+          subtitle,
+          sub: subtitle,
+          author: subtitle,
           description: "En av ukens mest populære podkaster i Norge.",
-          imageUrl: ([...(podcast['im:image'] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
+          imageUrl,
+          cover: imageUrl,
           appleUrl: podcast.link?.attributes?.href || "",
           badge: "Anbefalt denne uken!",
           rank: index + 1
-      }));
-
-      // Vis Apple-topplisten før eventuell metadataoppdatering.
-      renderHeroBanners(weeklyPodcasts);
-
-      localStorage.setItem("tale_weekly_podcasts_v4", JSON.stringify({
-        expiresAt: Date.now() + (6 * 60 * 60 * 1000),
-        items: weeklyPodcasts
-      }));
-      renderHeroBanners(weeklyPodcasts);
-    } catch (err) {
-      console.warn("Kunne ikke hente ukens populære podkaster:", err);
-    }
+        });
+      });
+      if (!results.length) throw new Error("Apple Podcasts returnerte ingen ukentlige podkaster.");
+      return results;
+    }, {
+      ttlMs: 6 * 60 * 60 * 1000,
+      fallbackFn: () => cachedItems,
+      initialData: cachedItems,
+      initialUpdatedAt: cachedUpdatedAt,
+      onUpdate: renderHeroBanners
+    });
+    renderHeroBanners(items);
+  } catch (error) {
+    console.warn("Kunne ikke hente ukens populære podkaster:", error);
   }
 }
 
@@ -229,7 +258,7 @@ function renderHeroBanners(weeklyPodcasts = []) {
                data-cover="${escapeAttr(imgUrl)}"
                data-apple-id="${escapeAttr(banner.appleId || '')}"
                data-apple-url="${escapeAttr(banner.appleUrl || '')}">
-            <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(banner.title || 'Banner')}">
+            <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(banner.title || 'Banner')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 160 160%27%3E%3Crect width=%27160%27 height=%27160%27 fill=%27%23070b1e%27/%3E%3C/svg%3E'">
             <div class="slide-overlay">
               ${badge}
               <h3>${escapeAttr(banner.title || '')}</h3>
@@ -288,15 +317,7 @@ export async function loadContentFromFirestore() {
     sortSelect.dataset.bound = "true";
     sortSelect.addEventListener("change", () => {
       const sections = [...container.querySelectorAll(".dynamic-section")];
-      sections.forEach(section => {
-        const cards = [...section.querySelectorAll(".book-card, .radio-card-horizontal")];
-        cards.sort((left, right) => {
-          if (sortSelect.value === "title") {
-            return (left.dataset.title || "").localeCompare(right.dataset.title || "", "nb");
-          }
-          return Number(left.dataset.position || 0) - Number(right.dataset.position || 0);
-        }).forEach(card => card.parentElement.appendChild(card));
-      });
+      sections.forEach(section => sortCatalogSection(section, sortSelect.value));
     });
   };
 
@@ -327,7 +348,7 @@ export async function loadContentFromFirestore() {
         const visibleItems = (sec.items || []).filter(item =>
           FEATURES.audiobooks || String(item.type || "").toLowerCase() !== "audiobook"
         );
-        if (!FEATURES.audiobooks && !visibleItems.length) return;
+        if (!visibleItems.length) return;
         pageItemCounts[pageTarget] = (pageItemCounts[pageTarget] || 0) + visibleItems.length;
 
         const sectionWrapper = document.createElement("div");
@@ -354,7 +375,7 @@ export async function loadContentFromFirestore() {
                    data-sub="${escapeAttr(sub)}" 
                    data-cover="${escapeAttr(manualCover)}"
                    data-audio="${escapeAttr(audioUrl)}">
-                <img src="${escapeAttr(manualCover)}" alt="${escapeAttr(title)}" onerror="this.src='https://via.placeholder.com/60?text=Radio'">
+                <img src="${escapeAttr(manualCover)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 160 160%27%3E%3Crect width=%27160%27 height=%27160%27 fill=%27%23070b1e%27/%3E%3C/svg%3E'">
                 <div class="radio-card-info">
                   <h4>${escapeAttr(title)}</h4>
                   <p>${escapeAttr(sub)}</p>
@@ -378,7 +399,7 @@ export async function loadContentFromFirestore() {
           `;
         } 
         else if (sec.layout === "featured-banner") {
-          const item = visibleItems[0] || {};
+          const item = normalizeMediaItem(visibleItems[0] || {});
           const title = item.title || sec.title || '';
           const sub = item.sub || item.author || '';
           const cover = item.coverUrl || item.cover || '';
@@ -386,7 +407,7 @@ export async function loadContentFromFirestore() {
 
           itemsHTML = `
             <div class="featured-banner-card" data-audio="${escapeAttr(audioUrl)}" data-apple-id="${escapeAttr(item.appleId || item.collectionId || '')}" data-apple-url="${escapeAttr(item.appleUrl || item.collectionViewUrl || '')}" data-title="${escapeAttr(title)}" data-sub="${escapeAttr(sub)}" data-cover="${escapeAttr(cover)}">
-              <img src="${escapeAttr(cover)}" class="featured-cover" alt="${escapeAttr(title)}">
+              <img src="${escapeAttr(cover)}" class="featured-cover" alt="${escapeAttr(title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 160 160%27%3E%3Crect width=%27160%27 height=%27160%27 fill=%27%23070b1e%27/%3E%3C/svg%3E'">
               <div class="featured-info">
                 <span class="featured-tag">UTVALGT</span>
                 <h3>${escapeAttr(title)}</h3>
@@ -419,7 +440,7 @@ export async function loadContentFromFirestore() {
             const cardId = `card-${sec.id || index}-${index}-${pageTarget}`;
 
             const itemKey = `item_data_${cardId.replace(/[^a-zA-Z0-9]/g, '_')}`;
-            const normalizedItem = { ...item, audioUrl };
+            const normalizedItem = normalizeMediaItem({ ...item, audioUrl });
             window[itemKey] = normalizedItem;
 
             itemsHTML += `
@@ -444,9 +465,6 @@ export async function loadContentFromFirestore() {
               </div>
             `;
 
-            if (type === 'podcast' && !manualCover) {
-              fetchApplePodcastImageData(normalizedItem, cardId, title);
-            }
           });
 
           sectionWrapper.innerHTML = `
@@ -460,19 +478,16 @@ export async function loadContentFromFirestore() {
             <div class="${containerClass}">${itemsHTML}</div>
           `;
 
-          const moreButton = sectionWrapper.querySelector('.section-more-btn');
-          if (moreButton) {
-            moreButton.addEventListener('click', () => {
-              const expanded = moreButton.getAttribute('aria-expanded') === 'true';
-              sectionWrapper.querySelectorAll('.section-item-overflow').forEach(item => {
-                item.hidden = expanded;
-              });
-              moreButton.setAttribute('aria-expanded', String(!expanded));
-              moreButton.textContent = expanded ? 'Se alle' : 'Vis mindre';
-            });
-          }
         }
 
+        sectionWrapper.dataset.lazySection = "catalog";
+        sectionWrapper.lazyContentHTML = sectionWrapper.innerHTML;
+        sectionWrapper.innerHTML = `
+          <div class="section-header"><div class="skeleton-line"></div></div>
+          <div class="horizontal-scroll skeleton-row" aria-hidden="true">
+            <div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div>
+          </div>
+        `;
         targetContainer.appendChild(sectionWrapper);
       });
     });
@@ -480,8 +495,9 @@ export async function loadContentFromFirestore() {
     pages.forEach(page => updateCatalogCount(page, pageItemCounts[page] || 0));
 
     renderAutomaticPodcastSections();
-    renderRadioBanner();
-    renderNewEpisodesGallery(sectionsList);
+    scheduleNewEpisodesGallery(sectionsList);
+    if (dynamicSectionsObserverCleanup) dynamicSectionsObserverCleanup();
+    dynamicSectionsObserverCleanup = observeLazySections("[data-lazy-section='catalog']", activateDynamicSection);
   };
 
   const cachedSections = localStorage.getItem("app_sections_cache");
@@ -502,80 +518,133 @@ export async function loadContentFromFirestore() {
       ...docSnap.data()
     }));
 
-    localStorage.setItem("app_sections_cache", JSON.stringify(sectionsData));
+    if (!storeLocalCache("app_sections_cache", sectionsData)) {
+      console.warn("Lokal seksjonscache kunne ikke oppdateres.");
+    }
     renderSectionsData(sectionsData);
   }, (err) => {
     console.error("Sanntidslasting fra Firestore feilet:", err);
   });
 }
 
+async function activateDynamicSection(section) {
+  section.innerHTML = section.lazyContentHTML || "";
+  const container = section.closest(".dynamic-container");
+  const page = container?.id.replace(/-sections$/, "");
+  const sortSelect = page && document.querySelector(`[data-catalog-toolbar="${page}"] .catalog-sort`);
+  if (sortSelect) sortCatalogSection(section, sortSelect.value);
+
+  const moreButton = section.querySelector(".section-more-btn");
+  if (moreButton) {
+    moreButton.addEventListener("click", () => {
+      const expanded = moreButton.getAttribute("aria-expanded") === "true";
+      section.querySelectorAll(".section-item-overflow").forEach(item => {
+        item.hidden = expanded;
+      });
+      moreButton.setAttribute("aria-expanded", String(!expanded));
+      moreButton.textContent = expanded ? "Se alle" : "Vis mindre";
+    });
+  }
+
+  function sortCatalogSection(section, sortOrder) {
+    const cards = [...section.querySelectorAll(".book-card, .radio-card-horizontal")];
+    cards.sort((left, right) => {
+      if (sortOrder === "title") {
+        return (left.dataset.title || "").localeCompare(right.dataset.title || "", "nb");
+      }
+      return Number(left.dataset.position || 0) - Number(right.dataset.position || 0);
+    }).forEach(card => card.parentElement.appendChild(card));
+  }
+
+  section.querySelectorAll(".book-card[data-item-key]").forEach(card => {
+    const item = window[card.dataset.itemKey];
+    if (item?.type === "podcast" && !item.cover && !item.coverUrl) {
+      fetchApplePodcastImageData(item, card.id, item.title);
+    }
+  });
+}
+
 async function loadAutomaticPodcastCatalog() {
   const cacheKey = "tale_automatic_podcasts_v2";
   let cachedCategories = [];
+  let cachedUpdatedAt;
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
     cachedCategories = cached?.categories || [];
-    if (cached?.expiresAt > Date.now()) {
-      automaticPodcastCategories = cachedCategories;
-      renderAutomaticPodcastSections();
-      renderNewEpisodesGallery(latestSectionsList);
-      return;
+    cachedUpdatedAt = cached?.expiresAt - (6 * 60 * 60 * 1000);
+    if (!Number.isFinite(cachedUpdatedAt) || Date.now() - cachedUpdatedAt > MAX_STALE_CACHE_AGE_MS) {
+      cachedCategories = [];
     }
+    automaticPodcastCategories = cachedCategories;
+    renderAutomaticPodcastSections();
+    scheduleNewEpisodesGallery(latestSectionsList);
   } catch (error) {
-    localStorage.removeItem(cacheKey);
+    console.warn("Kunne ikke lese automatisk podkast-cache:", error);
+    try {
+      localStorage.removeItem(cacheKey);
+    } catch (removeError) {
+      console.warn("Kunne ikke fjerne ugyldig podkast-cache:", removeError);
+    }
   }
 
   try {
-    const chartResults = await Promise.all(AUTOMATIC_PODCAST_SOURCES.map(async source => {
-      try {
-        const response = await fetch(source.url);
-        if (!response.ok) throw new Error(`Apple Podcasts svarte med ${response.status}`);
-        const data = await response.json();
-        return { source, entries: data.feed?.entry || [] };
-      } catch (error) {
-        console.warn(`Kunne ikke hente ${source.title}:`, error);
-        return { source, entries: [] };
+    const categories = await fetchWithSWR(`${cacheKey}_swr`, async () => {
+      const chartResults = await Promise.all(AUTOMATIC_PODCAST_SOURCES.map(async source => {
+        try {
+          const response = await resilientFetch(source.url);
+          const data = await response.json();
+          return { source, entries: data.feed?.entry || [] };
+        } catch (error) {
+          console.warn(`Kunne ikke hente ${source.title}:`, error);
+          return { source, entries: [] };
+        }
+      }));
+
+      const results = chartResults.map(({ source, entries }) => {
+        const items = entries.map(entry => {
+          const appleId = entry.id?.attributes?.["im:id"] || "";
+          const artist = entry["im:artist"]?.label || "";
+          const cover = ([...(entry["im:image"] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb.");
+          return normalizeMediaItem({
+            id: `automatic_${appleId}`,
+            appleId,
+            title: entry["im:name"]?.label || "Podkast",
+            artist,
+            sub: artist,
+            author: artist,
+            cover,
+            coverUrl: cover,
+            appleUrl: entry.link?.attributes?.href || "",
+            description: entry.summary?.label || "",
+            country: source.country.toUpperCase(),
+            type: "podcast"
+          });
+        }).filter(item => item.appleId);
+        return { ...source, items };
+      });
+      if (!results.some(category => category.items.length)) {
+        throw new Error("Apple Podcasts returnerte ingen podkaster.");
       }
-    }));
-
-    const categories = await Promise.all(chartResults.map(async ({ source, entries }) => {
-      const chartItems = entries.map(entry => ({
-        appleId: entry.id?.attributes?.["im:id"] || "",
-        title: entry["im:name"]?.label || "Podkast",
-        artist: entry["im:artist"]?.label || "",
-        cover: ([...(entry["im:image"] || [])].pop()?.label || "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
-        appleUrl: entry.link?.attributes?.href || "",
-        description: entry.summary?.label || ""
-      })).filter(item => item.appleId);
-
-      const items = chartItems.map(item => ({
-        ...item,
-        id: `automatic_${item.appleId}`,
-        country: source.country.toUpperCase(),
-        sub: item.artist,
-        author: item.artist,
-        coverUrl: item.cover,
-        type: "podcast"
-      }));
-      return { ...source, items };
-    }));
-
-    automaticPodcastCategories = categories;
-    if (categories.some(category => category.items.length)) {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        expiresAt: Date.now() + 6 * 60 * 60 * 1000,
-        categories
-      }));
-    } else {
-      automaticPodcastCategories = cachedCategories;
-    }
+      return results;
+    }, {
+      ttlMs: 6 * 60 * 60 * 1000,
+      fallbackFn: () => cachedCategories,
+      initialData: cachedCategories,
+      initialUpdatedAt: cachedUpdatedAt,
+      onUpdate: categoriesUpdate => {
+        automaticPodcastCategories = categoriesUpdate;
+        renderAutomaticPodcastSections();
+        scheduleNewEpisodesGallery(latestSectionsList);
+      }
+    });
+    automaticPodcastCategories = categories || cachedCategories;
   } catch (error) {
     console.warn("Kunne ikke oppdatere den automatiske podkastkatalogen:", error);
     automaticPodcastCategories = cachedCategories;
   }
 
   renderAutomaticPodcastSections();
-  renderNewEpisodesGallery(latestSectionsList);
+  scheduleNewEpisodesGallery(latestSectionsList);
 }
 
 function renderAutomaticPodcastSections() {
@@ -597,8 +666,41 @@ function renderAutomaticPodcastSections() {
       </div>`;
     }).join("");
     section.innerHTML = `<div class="section-header"><div><h3>${escapeAttr(category.title)}</h3></div></div><div class="horizontal-scroll">${itemMarkup}</div>`;
+    section.dataset.lazySection = "catalog";
+    section.lazyContentHTML = section.innerHTML;
+    section.innerHTML = `<div class="section-header"><div class="skeleton-line"></div></div><div class="horizontal-scroll skeleton-row" aria-hidden="true"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>`;
     container.appendChild(section);
   });
+  if (dynamicSectionsObserverCleanup) dynamicSectionsObserverCleanup();
+  dynamicSectionsObserverCleanup = observeLazySections("[data-lazy-section='catalog']", activateDynamicSection);
+}
+
+function scheduleNewEpisodesGallery(sectionsList) {
+  const section = document.getElementById("new-episodes-section");
+  const container = document.getElementById("new-episodes-container");
+  if (!section || !container) return;
+
+  const podcastIds = sectionsList
+    .filter(sectionData => sectionData.visible !== false)
+    .flatMap(sectionData => sectionData.items || [])
+    .filter(item => (item.type || "podcast") === "podcast" && String(item.country || "NO").toUpperCase() === "NO")
+    .map(item => item.appleId || item.collectionId || item.id || item.title);
+  automaticPodcastCategories
+    .filter(category => category.includeInNewEpisodes)
+    .forEach(category => podcastIds.push(...(category.items || []).map(item => item.appleId || item.id)));
+  const signature = podcastIds.join("|");
+  if (!signature || signature === newEpisodesSignature) return;
+  newEpisodesSignature = signature;
+  section.hidden = false;
+
+  if (section.dataset.lazyLoaded === "true") {
+    renderNewEpisodesGallery(sectionsList);
+    return;
+  }
+
+  container.innerHTML = '<div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div>';
+  if (newEpisodesObserverCleanup) newEpisodesObserverCleanup();
+  newEpisodesObserverCleanup = observeLazySections("#new-episodes-section[data-lazy-section='episodes']", () => renderNewEpisodesGallery(latestSectionsList));
 }
 
 function isNewEpisode(pubDate, days = NEW_EPISODE_WINDOW_DAYS) {
@@ -653,12 +755,17 @@ async function renderNewEpisodesGallery(sectionsList) {
       console.warn('Kunne ikke hente nye podkastepisoder fra Apple Podcasts:', error);
     }
 
-    return feedItems.filter(episode => isNewEpisode(episode.pubDate)).map(episode => ({
-      ...episode,
-      podcastTitle: dataTitle(podcast),
-      podcastSub: podcast.sub || podcast.author || podcast.publisher || '',
-      podcastCover: podcast.coverUrl || podcast.cover || podcast.image || ''
-    }));
+    return feedItems
+      .filter(episode => isNewEpisode(episode.pubDate))
+      .map(episode => normalizeMediaItem({
+        ...episode,
+        podcastTitle: dataTitle(podcast),
+        podcastSub: podcast.sub || podcast.author || podcast.publisher || "",
+        podcastCover: podcast.coverUrl || podcast.cover || podcast.image || "",
+        cover: episode.thumbnail || episode.itunes?.image || episode.enclosure?.thumbnail || podcast.coverUrl || podcast.cover || "",
+        audioUrl: episode.audioUrl || episode.enclosure?.link
+      }))
+      .filter(episode => isPlayableAudioUrl(episode.audioUrl));
   });
 
   const episodes = results.flat()
@@ -671,11 +778,11 @@ async function renderNewEpisodesGallery(sectionsList) {
   }
 
   container.innerHTML = episodes.map((episode, index) => {
-    const title = episode.title || 'Ny episode';
-    const cover = episode.thumbnail || episode.itunes?.image || episode.enclosure?.thumbnail || episode.podcastCover;
-    const audioUrl = episode.enclosure?.link || '';
+    const title = episode.title || "Ny episode";
+    const cover = episode.cover || episode.thumbnail || episode.podcastCover || "";
+    const audioUrl = episode.audioUrl || episode.enclosure?.link || "";
     const itemKey = `new_episode_${index}_${Date.now()}`.replace(/[^a-zA-Z0-9_]/g, '_');
-    window[itemKey] = {
+    window[itemKey] = normalizeMediaItem({
       id: `new_${encodeURIComponent(episode.podcastTitle)}_${encodeURIComponent(title)}`,
       title,
       sub: episode.podcastTitle,
@@ -684,8 +791,8 @@ async function renderNewEpisodesGallery(sectionsList) {
       coverUrl: cover,
       audioUrl,
       pubDate: episode.pubDate,
-      type: 'podcast'
-    };
+      type: "podcast"
+    });
     return `<div class="book-card new-episode-card" data-item-key="${itemKey}" data-title="${escapeAttr(title)}">
       <div class="book-cover new-episode-cover">
         ${buildCoverMarkup(cover, title)}
@@ -766,7 +873,7 @@ async function renderRadioBanner() {
          tabindex="0">
       <div class="banner-bg" style="background-image: url('${escapeAttr(bannerImage)}');"></div>
       <div class="banner-gradient"></div>
-      <img src="${nrkLogo}" alt="NRK Nyheter Logo" class="banner-logo" onerror="this.style.display='none'">
+      <img src="${nrkLogo}" alt="NRK Nyheter Logo" class="banner-logo" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none'">
       <div class="banner-overlay-bottom">
         <span class="banner-tag"><i class="fa-solid fa-signal"></i> NRK P2 DIREKTE</span>
         <h3 class="banner-headline">${escapeAttr(bannerHeadline)}</h3>
@@ -838,12 +945,21 @@ async function executeAppSearch(term) {
   }
 
   resultsContainer.classList.add("active");
-  resultsContainer.innerHTML = `<h2>Søkeresultater for "${escapeAttr(term)}"</h2><div class="dynamic-container"><p class="loading-episodes">Søker i podkaster...</p></div>`;
+  resultsContainer.innerHTML = `<h2>Søkeresultater for "${escapeAttr(term)}"</h2><div class="dynamic-container"><div class="horizontal-scroll skeleton-row" aria-hidden="true"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div></div>`;
 
   document.querySelectorAll("main > section:not(#search-results-page)").forEach(sec => sec.style.display = "none");
 
   try {
-    const podcasts = await searchApplePodcasts(term, { country: "NO", limit: 20 });
+    const podcasts = await searchApplePodcasts(term, {
+      country: "NO",
+      limit: 20,
+      onUpdate: () => {
+        if (document.getElementById("global-search-input")?.value.trim() === term) {
+          executeAppSearch(term);
+        }
+      }
+    });
+    if (document.getElementById("global-search-input")?.value.trim() !== term) return;
 
     const filteredPodcasts = podcasts.filter(item => {
       const title = (item.collectionName || item.trackName || '').toLowerCase();
@@ -864,7 +980,7 @@ async function executeAppSearch(term) {
         const cover = podcast.artworkUrl600 || podcast.artworkUrl100;
         const cardId = `search-podcast-card-${index}`;
         const itemKey = `apple_search_podcast_${podcast.collectionId}`;
-        window[itemKey] = {
+        window[itemKey] = normalizeMediaItem({
           id: String(podcast.collectionId),
           appleId: String(podcast.collectionId),
           appleUrl: podcast.collectionViewUrl || "",
@@ -877,7 +993,7 @@ async function executeAppSearch(term) {
           description: podcast.description || "",
           category: podcast.primaryGenreName || "",
           type: "podcast"
-        };
+        });
 
         gridHTML += `
           <div class="book-card search-result-item" 
@@ -905,6 +1021,7 @@ async function executeAppSearch(term) {
     resultsContainer.innerHTML = `<h2>Søkeresultater for "${escapeAttr(term)}"</h2><div class="dynamic-container">${htmlContent}</div>`;
   } catch (err) {
     console.error("Feil under søk:", err);
+    if (document.getElementById("global-search-input")?.value.trim() !== term) return;
     resultsContainer.innerHTML = `<h2>Søk</h2><p style="padding:20px; color:red;">Kunne ikke utføre søk akkurat nå.</p>`;
   }
 }
@@ -1171,7 +1288,7 @@ function renderAccountFavorites() {
 
   list.innerHTML = accountFavorites.map((item, index) => `
     <article class="account-favorite-row">
-      ${item.cover ? `<img class="account-favorite-cover" src="${escapeAttr(item.cover)}" alt="" loading="lazy">` : '<div class="account-favorite-cover" aria-hidden="true"></div>'}
+      ${item.cover ? `<img class="account-favorite-cover" src="${escapeAttr(item.cover)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.visibility='hidden'">` : '<div class="account-favorite-cover" aria-hidden="true"></div>'}
       <button type="button" class="account-favorite-open" data-favorite-open="${index}">
         <strong>${escapeAttr(item.title || "Uten tittel")}</strong>
         <span>${escapeAttr(item.sub || "Tale")}</span>
