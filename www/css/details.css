@@ -1028,7 +1028,7 @@
 
 #details-page .btn-primary {
   width: auto;
-  min-width: 150px;
+  min-width: 175px;
   min-height: 52px;
   flex: 0 0 auto;
   padding: 0.75rem 1.25rem;
@@ -1073,6 +1073,35 @@
   color: rgba(11, 17, 44, 0.76);
   font-size: 0.88rem;
   line-height: 1.55;
+}
+
+#details-page .details-meta-row {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+#details-page .details-meta-row .details-source-link {
+  min-width: 0;
+  margin-top: 0;
+}
+
+#details-page .details-meta-row .season-select-wrapper {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid rgba(11, 17, 44, 0.1);
+  border-radius: 999px;
+  background: #f1f4fc;
+}
+
+#details-page .details-meta-row .season-dropdown {
+  max-width: 124px;
+  padding: 0.1rem 0.2rem;
+  font-size: 0.78rem;
 }
 
 #details-page .episode-list-container {
@@ -1337,7 +1366,7 @@
 
 #details-page .episode-actions {
   width: 100%;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0;
   margin-top: 0.35rem;
 }
@@ -1367,17 +1396,20 @@
 
 #details-page .episode-play-button {
   display: flex;
-  width: 100%;
-  min-height: 40px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.9rem;
+  align-self: flex-start;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.65rem;
   border: 0;
   border-radius: 999px;
   background: var(--accent-blue);
   color: #0b112c;
-  font-size: 0.82rem;
+  font-size: 0.73rem;
   font-weight: 700;
   cursor: pointer;
 }

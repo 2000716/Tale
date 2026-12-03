@@ -26,6 +26,7 @@ function getItemDescription(item) {
 // Konfigurasjon og tilstand
 const NEW_EPISODE_DAYS = 3;
 let currentItem = null;
+let currentSeason = 1;
 let fetchedEpisodes = [];
 let fetchedSeasons = [];
 let currentPodcastFeed = {};
@@ -44,6 +45,7 @@ const startPlayBtn = document.getElementById('start-play-btn');
 const likeBtn = document.getElementById('details-like-btn');
 const shareBtn = document.getElementById('details-share-btn');
 const sourceLink = document.getElementById('details-source-link');
+const detailsMetaRow = document.querySelector('.details-meta-row');
 const factsSection = document.getElementById('details-facts');
 const factsGrid = document.getElementById('details-facts-grid');
 const recommendationsList = document.getElementById('recommendations-list');
@@ -52,6 +54,8 @@ const recommendationsContainer = document.querySelector('.recommendations-contai
 const episodeListContainer = document.querySelector('.episode-list-container');
 const episodeList = document.getElementById('episode-list');
 const badgeEpisodes = document.getElementById('details-badge-episodes');
+const seasonWrapper = document.getElementById('season-select-wrapper');
+const seasonSelect = document.getElementById('season-select');
 
 /**
  * Åpner detaljsiden og fyller ut data umiddelbart
@@ -71,6 +75,7 @@ export async function openDetailsPage(item) {
   currentItem = item;
   fetchedEpisodes = [];
   fetchedSeasons = [];
+  currentSeason = 1;
   currentPodcastFeed = {};
   syncFavoriteButton(item);
 
@@ -90,6 +95,7 @@ export async function openDetailsPage(item) {
     if (itemSourceUrl) sourceLink.href = itemSourceUrl;
     else sourceLink.removeAttribute('href');
   }
+  updateDetailsMetaRowVisibility();
   if (factsSection) factsSection.hidden = true;
   if (recommendationsContainer) recommendationsContainer.hidden = true;
 
@@ -203,6 +209,7 @@ function applyPodcastFeed(data, item, imageUrl) {
     sourceLink.href = sourceUrl;
     sourceLink.hidden = false;
   }
+  updateDetailsMetaRowVisibility();
 
   fetchedEpisodes = data.items.map(ep => ({
     title: ep.title || 'Uten tittel',
@@ -229,6 +236,7 @@ function applyPodcastFeed(data, item, imageUrl) {
 
   fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
     .sort((a, b) => a - b);
+  if (!fetchedSeasons.includes(currentSeason)) currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
   renderPodcastFacts(item);
 }
 
@@ -257,6 +265,7 @@ function applyRssPodcastFeed(data, item, imageUrl) {
   if (rssEpisodes.length) fetchedEpisodes = rssEpisodes;
   fetchedSeasons = [...new Set(fetchedEpisodes.map(ep => ep.season).filter(Number.isInteger))]
     .sort((a, b) => a - b);
+  if (!fetchedSeasons.includes(currentSeason)) currentSeason = fetchedSeasons[fetchedSeasons.length - 1] ?? 1;
   renderPodcastFacts(item);
 }
 
@@ -347,6 +356,11 @@ function renderPodcastFacts(item) {
   });
 }
 
+function updateDetailsMetaRowVisibility() {
+  if (!detailsMetaRow) return;
+  detailsMetaRow.hidden = Boolean(sourceLink?.hidden && fetchedSeasons.length === 0);
+}
+
 function renderRecommendations(item) {
   if (!recommendationsList || !recommendationsContainer) return;
 
@@ -392,6 +406,7 @@ function setupContentTypeUI(item, type) {
 
   if (type === 'radio') {
     if (badgeType) badgeType.textContent = 'Direkte Radio';
+    if (seasonWrapper) seasonWrapper.style.display = 'none';
     if (episodeListContainer) episodeListContainer.style.display = 'none';
 
     if (startPlayBtn) {
@@ -409,6 +424,7 @@ function setupContentTypeUI(item, type) {
 
   } else if (type === 'audiobook') {
     if (badgeType) badgeType.textContent = 'Lydbok';
+    if (seasonWrapper) seasonWrapper.style.display = 'none';
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
 
     if (startPlayBtn) {
@@ -430,6 +446,28 @@ function setupContentTypeUI(item, type) {
   } else {
     if (badgeType) badgeType.textContent = 'Podkast';
     if (episodeListContainer) episodeListContainer.style.display = 'flex';
+    if (seasonWrapper && seasonSelect && fetchedSeasons.length) {
+      seasonWrapper.style.display = 'flex';
+      seasonSelect.innerHTML = fetchedSeasons
+        .slice()
+        .sort((left, right) => right - left)
+        .map(season => `<option value="${season}">Sesong ${season}</option>`)
+        .join('');
+      seasonSelect.value = String(currentSeason);
+      seasonSelect.onchange = () => {
+        currentSeason = Number(seasonSelect.value);
+        const selectedSeason = [...episodeList.querySelectorAll('.episode-season')]
+          .find(group => group.dataset.season === String(currentSeason));
+        if (!selectedSeason) return;
+        episodeList.querySelectorAll('.episode-season').forEach(group => {
+          group.open = group === selectedSeason;
+        });
+        selectedSeason.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    } else if (seasonWrapper) {
+      seasonWrapper.style.display = 'none';
+    }
+    updateDetailsMetaRowVisibility();
 
     if (startPlayBtn) {
       const firstEpisode = getFilteredEpisodes()[0];
@@ -507,10 +545,9 @@ function renderEpisodesOrChapters(items, unitName) {
           ${ep.pubDate ? `<div class="episode-pub-date"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${formatDate(ep.pubDate)}</div>` : ''}
           <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> NY</span>' : ''}</div>
           ${descText ? `<div class="ep-desc">${descText}</div>` : ''}
-          ${durationText ? `<div class="episode-footer-meta"><span><i class="fa-regular fa-clock"></i> ${durationText}</span></div>` : ''}
-          <button class="episode-play-button" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
+          <button class="episode-play-button" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}${durationText ? `, ${escapeAttr(durationText)}` : ''}" ${canPlay ? '' : 'disabled'}>
             <i class="fa-solid fa-play" aria-hidden="true"></i>
-            <span>Spill av</span>
+            ${durationText ? `<span>${escapeHtml(durationText)}</span>` : ''}
           </button>
           <div class="episode-progress" role="progressbar" aria-label="Avspillingsfremdrift for ${escapeAttr(episodeTitle)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
             <span></span>
@@ -523,17 +560,12 @@ function renderEpisodesOrChapters(items, unitName) {
               : '<i class="fa-solid fa-podcast"></i>'}
           </div>
           <div class="episode-actions">
-            <button class="btn-play-sm" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}" title="Spill av" ${canPlay ? '' : 'disabled'}>
-              <i class="fa-solid fa-play" aria-hidden="true"></i>
-            </button>
-            <button class="btn-queue-sm" type="button" aria-label="Legg ${escapeAttr(episodeTitle)} i kø" title="Legg i kø" ${canPlay ? '' : 'disabled'}>
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            </button>
             <div class="episode-menu-wrap">
               <button class="btn-episode-menu" type="button" aria-label="Flere valg for ${escapeAttr(episodeTitle)}" aria-haspopup="menu" aria-expanded="false" ${canPlay ? '' : 'disabled'}>
                 <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
               </button>
               <div class="episode-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-episode-action="queue">Legg til i kø</button>
                 <button type="button" role="menuitem" data-episode-action="play-next">Spill av som neste</button>
                 <button type="button" role="menuitem" data-episode-action="share">Del episode</button>
               </div>
@@ -607,22 +639,14 @@ function renderEpisodesOrChapters(items, unitName) {
           cover: selected.cover || fallbackCover
         });
       } else {
-        const added = addToQueue(createEpisodeQueueItem(selected, unitName, fallbackCover), { playNext: true });
-        showActionToast(added ? 'Lagt først i køen.' : 'Kunne ikke legge til i kø.');
+        const playNext = actionButton.dataset.episodeAction === 'play-next';
+        const added = addToQueue(createEpisodeQueueItem(selected, unitName, fallbackCover), { playNext });
+        showActionToast(added
+          ? (playNext ? 'Lagt først i køen.' : 'Lagt til i kø.')
+          : 'Kunne ikke legge til i kø.');
       }
       actionButton.closest('.episode-menu').hidden = true;
       actionButton.closest('.episode-menu').previousElementSibling.setAttribute('aria-expanded', 'false');
-    });
-  });
-
-  episodeList.querySelectorAll('.btn-queue-sm').forEach(queueButton => {
-    queueButton.addEventListener('click', event => {
-      event.stopPropagation();
-      const row = queueButton.closest('.episode-item');
-      const selected = items[Number(row?.dataset.index)];
-      if (!selected) return;
-      const added = addToQueue(createEpisodeQueueItem(selected, unitName, fallbackCover));
-      showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
     });
   });
 
@@ -879,14 +903,30 @@ function formatDate(dateString) {
   try {
     const d = new Date(dateString);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('no-NO', { day: 'numeric', month: 'short' });
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${day}.${month}.${d.getFullYear()}`;
   } catch (e) {
     return '';
   }
 }
 
 function parseDuration(dur) {
-  if (typeof dur === 'number') return `${Math.round(dur / 60)} min`;
-  if (typeof dur === 'string' && dur.includes(':')) return dur;
-  return dur ? `${dur} min` : '';
+  if (typeof dur === 'number') return `${Math.max(1, Math.floor(dur / 60))} min`;
+  if (typeof dur !== 'string' || !dur.trim()) return '';
+
+  const value = dur.trim();
+  const timeParts = value.split(':').map(Number);
+  if (timeParts.length > 1 && timeParts.every(Number.isFinite)) {
+    const totalSeconds = timeParts.reduce((total, part) => total * 60 + part, 0);
+    return `${Math.max(1, Math.floor(totalSeconds / 60))} min`;
+  }
+
+  const minuteMatch = value.match(/^(\d+(?:\.\d+)?)\s*(?:min|mins|minutes?)$/i);
+  if (minuteMatch) return `${Math.max(1, Math.round(Number(minuteMatch[1])))} min`;
+
+  const secondMatch = value.match(/^(\d+(?:\.\d+)?)\s*(?:sec|secs|seconds?)$/i);
+  if (secondMatch) return `${Math.max(1, Math.floor(Number(secondMatch[1]) / 60))} min`;
+
+  return `${value} min`;
 }
