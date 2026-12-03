@@ -503,33 +503,40 @@ function renderEpisodesOrChapters(items, unitName) {
 
     return `
       <div class="episode-item${isNew ? ' is-new' : ''}" data-index="${index}">
-        <div class="episode-thumb">
-          ${epCover
-            ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" loading="lazy" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
-            : '<i class="fa-solid fa-podcast"></i>'}
-        </div>
         <div class="episode-info">
+          ${ep.pubDate ? `<div class="episode-pub-date"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${formatDate(ep.pubDate)}</div>` : ''}
           <div class="episode-title">${escapeHtml(episodeTitle)} ${isNew ? '<span class="episode-new-badge"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> NY</span>' : ''}</div>
           ${descText ? `<div class="ep-desc">${descText}</div>` : ''}
-          <div class="episode-footer-meta">
-            ${durationText ? `<span><i class="fa-regular fa-clock"></i> ${durationText}</span>` : ''}
-            ${ep.pubDate ? `<span>${formatDate(ep.pubDate)}</span>` : ''}
-          </div>
+          ${durationText ? `<div class="episode-footer-meta"><span><i class="fa-regular fa-clock"></i> ${durationText}</span></div>` : ''}
+          <button class="episode-play-button" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
+            <i class="fa-solid fa-play" aria-hidden="true"></i>
+            <span>Spill av</span>
+          </button>
           <div class="episode-progress" role="progressbar" aria-label="Avspillingsfremdrift for ${escapeAttr(episodeTitle)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
             <span></span>
           </div>
         </div>
-        <div class="episode-actions">
-          <button class="btn-play-sm" type="button" data-audio="${escapeAttr(episodeAudioUrl)}" data-title="${escapeAttr(episodeTitle)}" aria-label="Spill av ${escapeAttr(episodeTitle)}" ${canPlay ? '' : 'disabled'}>
-            <i class="fa-solid fa-play"></i>
-          </button>
-          <div class="episode-menu-wrap">
-            <button class="btn-episode-menu" type="button" aria-label="Flere valg for ${escapeAttr(episodeTitle)}" aria-haspopup="menu" aria-expanded="false" ${canPlay ? '' : 'disabled'}>
-              <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+        <div class="episode-side">
+          <div class="episode-thumb">
+            ${epCover
+              ? `<img src="${escapeAttr(epCover)}" alt="${escapeAttr(episodeTitle)}" loading="lazy" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-podcast\\'></i>'">`
+              : '<i class="fa-solid fa-podcast"></i>'}
+          </div>
+          <div class="episode-actions">
+            <button class="btn-play-sm" type="button" aria-label="Spill av ${escapeAttr(episodeTitle)}" title="Spill av" ${canPlay ? '' : 'disabled'}>
+              <i class="fa-solid fa-play" aria-hidden="true"></i>
             </button>
-            <div class="episode-menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-episode-action="play-next">Spill av som neste</button>
-              <button type="button" role="menuitem" data-episode-action="queue">Legg til i kø</button>
+            <button class="btn-queue-sm" type="button" aria-label="Legg ${escapeAttr(episodeTitle)} i kø" title="Legg i kø" ${canPlay ? '' : 'disabled'}>
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            </button>
+            <div class="episode-menu-wrap">
+              <button class="btn-episode-menu" type="button" aria-label="Flere valg for ${escapeAttr(episodeTitle)}" aria-haspopup="menu" aria-expanded="false" ${canPlay ? '' : 'disabled'}>
+                <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+              </button>
+              <div class="episode-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-episode-action="play-next">Spill av som neste</button>
+                <button type="button" role="menuitem" data-episode-action="share">Del episode</button>
+              </div>
             </div>
           </div>
         </div>
@@ -592,23 +599,30 @@ function renderEpisodesOrChapters(items, unitName) {
       const selected = items[Number(row?.dataset.index)];
       if (!selected) return;
 
-      const episode = {
-        id: selected.id || selected.title,
-        title: selected.title || currentItem.title,
-        sub: currentItem.sub || currentItem.author || '',
-        audioUrl: getEpisodeAudioUrl(selected, unitName),
-        cover: selected.cover || fallbackCover,
-        type: unitName === 'kapitler' ? 'audiobook' : 'podcast',
-        pubDate: selected.pubDate
-      };
-      const added = addToQueue(episode, {
-        playNext: actionButton.dataset.episodeAction === 'play-next'
-      });
-      showActionToast(added
-        ? (actionButton.dataset.episodeAction === 'play-next' ? 'Lagt først i køen.' : 'Lagt til i kø.')
-        : 'Kunne ikke legge til i kø.');
+      if (actionButton.dataset.episodeAction === 'share') {
+        shareContent({
+          ...selected,
+          title: selected.title || currentItem.title,
+          sub: currentItem.sub || currentItem.author || '',
+          cover: selected.cover || fallbackCover
+        });
+      } else {
+        const added = addToQueue(createEpisodeQueueItem(selected, unitName, fallbackCover), { playNext: true });
+        showActionToast(added ? 'Lagt først i køen.' : 'Kunne ikke legge til i kø.');
+      }
       actionButton.closest('.episode-menu').hidden = true;
       actionButton.closest('.episode-menu').previousElementSibling.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  episodeList.querySelectorAll('.btn-queue-sm').forEach(queueButton => {
+    queueButton.addEventListener('click', event => {
+      event.stopPropagation();
+      const row = queueButton.closest('.episode-item');
+      const selected = items[Number(row?.dataset.index)];
+      if (!selected) return;
+      const added = addToQueue(createEpisodeQueueItem(selected, unitName, fallbackCover));
+      showActionToast(added ? 'Lagt til i kø.' : 'Kunne ikke legge til i kø.');
     });
   });
 
@@ -634,6 +648,18 @@ function renderEpisodesOrChapters(items, unitName) {
   });
 
   updateEpisodeProgress();
+}
+
+function createEpisodeQueueItem(episode, unitName, fallbackCover) {
+  return {
+    id: episode.id || episode.title,
+    title: episode.title || currentItem.title,
+    sub: currentItem.sub || currentItem.author || '',
+    audioUrl: getEpisodeAudioUrl(episode, unitName),
+    cover: episode.cover || fallbackCover,
+    type: unitName === 'kapitler' ? 'audiobook' : 'podcast',
+    pubDate: episode.pubDate
+  };
 }
 
 function updateEpisodeProgress() {
